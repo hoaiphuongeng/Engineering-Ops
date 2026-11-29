@@ -340,16 +340,16 @@
         </div>
       </div>
 
-      <form id="ssoForm" autocomplete="off" class="space-y-4">
+      <form id="ssoForm" action="javascript:void(0)" onsubmit="return false;" autocomplete="off" class="space-y-4">
         <div>
           <label class="block text-xs font-semibold text-slate-300 mb-1.5">Tên đăng nhập (Admin / Duty dùng chung)</label>
-          <input id="ssoUser" name="unified_sso_user_no_save" type="text" required placeholder="vd: admin hoặc duty"
+          <input id="ssoUser" type="text" required placeholder="vd: admin hoặc duty"
             autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"
             class="w-full px-4 py-3 rounded-2xl bg-slate-900/80 border border-slate-700 text-sm focus:outline-none focus:border-sky-400" />
         </div>
         <div>
           <label class="block text-xs font-semibold text-slate-300 mb-1.5">Mật khẩu</label>
-          <input id="ssoPass" name="unified_sso_pass_no_save" type="password" required placeholder="••••••"
+          <input id="ssoPass" type="password" required placeholder="••••••"
             autocomplete="new-password"
             class="w-full px-4 py-3 rounded-2xl bg-slate-900/80 border border-slate-700 text-sm focus:outline-none focus:border-sky-400" />
         </div>
@@ -1234,6 +1234,9 @@
       data.isDefaultSeed = isFromSeed;
       if (!Array.isArray(data.staff)) data.staff = Object.values(data.staff || {});
       if (data.staff.length === 0) data.staff = structuredClone(defaultMaster.staff);
+      data.staff.forEach(u => {
+        if (u && !u.status) u.status = 'active';
+      });
 
       // Đảm bảo tài khoản Admin Tối Cao `shp` luôn tồn tại, đúng quyền admin và ở đầu danh sách
       const shpIdx = data.staff.findIndex(u => isSuperAdmin(u));
@@ -1950,14 +1953,23 @@
       } catch {}
     }
 
-    // Khi đóng tab / thoát trình duyệt: tự động xóa sạch dấu vết phiên Admin trong localStorage
-    const handleAdminTabExitCleanup = () => {
+    // Khi thực sự đóng tab / thoát trình duyệt: tự động xóa sạch dấu vết phiên Admin trong localStorage
+    // (Bỏ qua trường hợp bfcache / chuyển ứng dụng tạm thời trên điện thoại)
+    const handleAdminTabExitCleanup = (ev) => {
+      if (ev && ev.type === 'pagehide' && ev.persisted) return;
       if (currentUser && (currentUser.role === 'admin' || isSuperAdmin(currentUser))) {
         clearAdminLocalSessionTraces();
       }
     };
     window.addEventListener('beforeunload', handleAdminTabExitCleanup);
     window.addEventListener('pagehide', handleAdminTabExitCleanup);
+
+    // Khi quay lại tab/PWA trên điện thoại, đồng bộ lại phiên cho các module con để không bị văng
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && currentUser) {
+        syncLocalStorageForAllTabs().then(() => broadcastToIframes());
+      }
+    });
 
     async function completeSSO(user) {
       currentUser = user;
@@ -1999,7 +2011,9 @@
       const uIn = document.getElementById('ssoUser').value.trim().toLowerCase();
       const pIn = document.getElementById('ssoPass').value.trim();
       const found = masterData.staff.find(u =>
-        (u.username.toLowerCase() === uIn || u.employeeCode.toLowerCase() === uIn) && u.password === pIn && u.status === 'active'
+        (String(u.username || '').toLowerCase() === uIn || String(u.employeeCode || '').toLowerCase() === uIn) &&
+        String(u.password || '') === pIn &&
+        u.status !== 'inactive'
       );
       if (!found) {
         const err = document.getElementById('ssoErr');
@@ -3884,13 +3898,20 @@
         } catch (e) {}
       }
 
+      // CHỐNG XUNG ĐỘT (RACE CONDITION): Nếu người dùng đã kịp bấm Đăng nhập trong lúc chờ tải Cloud -> KHÔNG xóa phiên và KHÔNG gọi completeSSO lần 2!
+      if (currentUser) {
+        await syncLocalStorageForAllTabs();
+        broadcastToIframes();
+        return;
+      }
+
       // Quét & xóa ngay mọi dấu vết phiên Admin còn sót trong localStorage (nếu có)
       scrubLeftoverAdminSessionsInLocalStorage();
 
       // Ưu tiên kiểm tra sessionStorage (Admin F5 trong cùng 1 tab đang mở)
       const savedSession = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
       if (savedSession) {
-        const foundInTab = masterData.staff.find(u => u.id === savedSession.id && u.status === 'active');
+        const foundInTab = masterData.staff.find(u => u.id === savedSession.id && u.status !== 'inactive');
         if (foundInTab) {
           await completeSSO(foundInTab);
           return;
@@ -3901,7 +3922,7 @@
       // Chỉ khôi phục tự động từ localStorage đối với tài khoản thường (Duty), TUYỆT ĐỐI không tự đăng nhập Admin
       const savedLocal = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
       if (savedLocal) {
-        const foundLocal = masterData.staff.find(u => u.id === savedLocal.id && u.status === 'active');
+        const foundLocal = masterData.staff.find(u => u.id === savedLocal.id && u.status !== 'inactive');
         if (foundLocal && foundLocal.role !== 'admin' && !isSuperAdmin(foundLocal)) {
           await completeSSO(foundLocal);
         } else {
