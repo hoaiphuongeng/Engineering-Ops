@@ -433,13 +433,21 @@
     const targetChecklistUserId = (!isAdmin && preferredInspector) ? preferredInspector.id : u.id;
 
     const curStoredId = localStorage.getItem('dailycheck_current_user_id_real_v1');
-    if (curStoredId !== targetChecklistUserId) {
+    const isChecklistLoginShowing = Boolean(
+      document.querySelector('#root form input[type="password"]') &&
+      !document.querySelector('#root header')
+    );
+    if (curStoredId !== targetChecklistUserId || isChecklistLoginShowing) {
       localStorage.setItem('dailycheck_current_user_id_real_v1', targetChecklistUserId);
-      if (!sessionStorage.getItem('checklist_sso_reloaded_' + targetChecklistUserId)) {
-        sessionStorage.setItem('checklist_sso_reloaded_' + targetChecklistUserId, '1');
+      const reloadKey = 'checklist_sso_reload_cnt_' + targetChecklistUserId;
+      const cnt = Number(sessionStorage.getItem(reloadKey) || '0');
+      if (cnt < 2) {
+        sessionStorage.setItem(reloadKey, String(cnt + 1));
         location.reload();
         return;
       }
+    } else {
+      sessionStorage.removeItem('checklist_sso_reload_cnt_' + targetChecklistUserId);
     }
 
     lastChecklistWeeklyRaw = localStorage.getItem('dailycheck_weekly_shifts_v1') || '';
