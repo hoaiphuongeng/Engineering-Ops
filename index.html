@@ -1774,7 +1774,7 @@
     }
 
     // PHÁT GÓI TIN SSO (từ staff) + ÁNH XẠ THỰC HIỆN (HOÀN TOÀN TỪ rosterStaff + weeklyRoster)
-    async function broadcastToIframes() {
+    async function buildUnifiedSyncPayload() {
       if (!cachedPowerUsers || cachedPowerUsers.length !== masterData.staff.length) {
         cachedPowerUsers = await buildPowerUsers();
       }
@@ -1835,9 +1835,26 @@
         dockState: getDockStatePayload()     // Chiều cao & trạng thái Stardock đáy để tự đẩy menu bar module
       };
 
+      return payload;
+    }
+
+    async function sendSyncToFrame(frOrWin) {
+      if (!currentUser || !frOrWin) return;
+      const payload = await buildUnifiedSyncPayload();
+      const targetWin = frOrWin.contentWindow || frOrWin;
+      if (targetWin && typeof targetWin.postMessage === 'function') {
+        targetWin.postMessage(payload, '*');
+      }
+    }
+
+    async function broadcastToIframes() {
+      if (!currentUser) return;
+      const payload = await buildUnifiedSyncPayload();
       ['frame-checklist', 'frame-duty', 'frame-power', 'frame-log', 'frame-stock'].forEach(id => {
         const fr = document.getElementById(id);
-        if (fr && fr.contentWindow) fr.contentWindow.postMessage(payload, '*');
+        if (fr && fr.dataset.loaded === '1' && fr.contentWindow) {
+          fr.contentWindow.postMessage(payload, '*');
+        }
       });
     }
 
@@ -1847,17 +1864,17 @@
       if (!msg || !msg.type) return;
 
       if (msg.type === 'MODULE_READY' && currentUser) {
-        broadcastToIframes();
-        if (latestBmsPayload) {
-          const frLog = document.getElementById('frame-log');
-          if (frLog && frLog.contentWindow) {
-            frLog.contentWindow.postMessage({
-              type: 'BMS_LOG_SYNC',
-              bmsHash: lastBmsHash,
-              deviceState: latestBmsPayload.deviceState,
-              datalogs: latestBmsPayload.datalogs || []
-            }, '*');
-          }
+        if (event.source) {
+          sendSyncToFrame(event.source);
+        }
+        const frLog = document.getElementById('frame-log');
+        if (latestBmsPayload && frLog && frLog.contentWindow && event.source === frLog.contentWindow) {
+          frLog.contentWindow.postMessage({
+            type: 'BMS_LOG_SYNC',
+            bmsHash: lastBmsHash,
+            deviceState: latestBmsPayload.deviceState,
+            datalogs: latestBmsPayload.datalogs || []
+          }, '*');
         }
         return;
       }
@@ -2036,19 +2053,9 @@
       await syncLocalStorageForAllTabs();
       // Không gọi pushMasterAndAllBackends() khi đăng nhập để tuyệt đối không ghi đè dữ liệu phân ca trên Cloud bằng dữ liệu mẫu/local cũ
 
-      ['frame-checklist', 'frame-duty', 'frame-power', 'frame-log', 'frame-stock'].forEach(id => {
-        const fr = document.getElementById(id);
-        const targetSrc = fr.getAttribute('data-src');
-        fr.onload = () => {
-          broadcastToIframes();
-          setTimeout(broadcastToIframes, 500);
-          setTimeout(broadcastToIframes, 1400);
-        };
-        fr.src = targetSrc;
-      });
-
+      // Lazy-load: Không nạp đồng loạt 5 iframe nặng cùng lúc để tránh tràn RAM / sập tab trên iOS Safari & Chrome
       window.openTab(user.role === 'admin' ? 'admin' : 'checklist');
-      showToast(`Đã đăng nhập đồng bộ (${user.name}) trên cả 3 hệ thống!`);
+      showToast(`Đã đăng nhập đồng bộ (${user.name})!`);
     }
 
     document.getElementById('ssoForm').addEventListener('submit', async e => {
@@ -2069,6 +2076,7 @@
       document.getElementById('ssoErr').classList.add('hidden');
       document.getElementById('ssoUser').value = '';
       document.getElementById('ssoPass').value = '';
+      try { sessionStorage.removeItem('UNIFIED_ADMIN_BOOT_TS'); } catch {}
       await completeSSO(found);
     });
 
@@ -2678,7 +2686,7 @@
       const msg = { type: 'UNIFIED_DOCK_STATE', dockState };
       ['frame-checklist', 'frame-duty', 'frame-power', 'frame-log', 'frame-stock'].forEach(id => {
         const fr = document.getElementById(id);
-        if (fr && fr.contentWindow) fr.contentWindow.postMessage(msg, '*');
+        if (fr && fr.dataset.loaded === '1' && fr.contentWindow) fr.contentWindow.postMessage(msg, '*');
       });
     }
 
@@ -2807,6 +2815,25 @@
       keepStardockInViewport();
     })();
 
+    const MODULE_TABS = ['checklist', 'duty', 'power', 'log', 'stock'];
+
+    function ensureModuleFrameLoaded(tabName) {
+      if (!MODULE_TABS.includes(tabName)) return;
+      const fr = document.getElementById(`frame-${tabName}`);
+      if (!fr) return;
+      if (fr.dataset.loaded !== '1') {
+        const targetSrc = fr.getAttribute('data-src');
+        if (!targetSrc) return;
+        fr.dataset.loaded = '1';
+        fr.onload = () => {
+          sendSyncToFrame(fr);
+        };
+        fr.src = targetSrc;
+      } else if (currentUser) {
+        sendSyncToFrame(fr);
+      }
+    }
+
     window.openTab = (tabName) => {
       if (tabName === 'admin' && currentUser?.role !== 'admin') return;
       ['admin', 'checklist', 'duty', 'power', 'log', 'stock', 'roster'].forEach(t => {
@@ -2822,8 +2849,8 @@
       });
       if (tabName === 'roster') {
         window.renderUserRosterView();
-      } else if (tabName !== 'admin' && currentUser) {
-        broadcastToIframes();
+      } else if (MODULE_TABS.includes(tabName) && currentUser) {
+        ensureModuleFrameLoaded(tabName);
       }
     };
 
@@ -3905,7 +3932,7 @@
         // Reload nhẹ các iframe để nhận dữ liệu vừa phục hồi từ Cloud
         ['frame-checklist', 'frame-duty', 'frame-power', 'frame-log', 'frame-stock'].forEach(id => {
           const fr = document.getElementById(id);
-          if (fr && fr.src) fr.src = fr.src;
+          if (fr && fr.dataset.loaded === '1' && fr.src) fr.src = fr.src;
         });
       } catch (err) {
         console.error('Restore error:', err);
@@ -3953,15 +3980,30 @@
       // Quét & xóa ngay mọi dấu vết phiên Admin còn sót trong localStorage (nếu có)
       scrubLeftoverAdminSessionsInLocalStorage();
 
-      // Ưu tiên kiểm tra sessionStorage (Admin F5 trong cùng 1 tab đang mở)
+      // Ưu tiên kiểm tra sessionStorage (Admin F5 trong cùng 1 tab đang mở) + chống vòng lặp crash-reload
       const savedSession = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
       if (savedSession) {
-        const foundInTab = masterData.staff.find(u => u.id === savedSession.id && u.status !== 'inactive');
-        if (foundInTab) {
-          await completeSSO(foundInTab);
-          return;
+        const nowTs = Date.now();
+        let bootHistory = [];
+        try {
+          bootHistory = JSON.parse(sessionStorage.getItem('UNIFIED_ADMIN_BOOT_TS') || '[]')
+            .filter(t => typeof t === 'number' && nowTs - t < 10000);
+        } catch {}
+        if (bootHistory.length >= 2) {
+          // Phát hiện trình duyệt vừa tải lại liên tục -> ngắt vòng lặp để tránh báo lỗi trang web
+          sessionStorage.removeItem(SESSION_KEY);
+          sessionStorage.removeItem('UNIFIED_ADMIN_BOOT_TS');
+          clearAdminLocalSessionTraces();
+        } else {
+          const foundInTab = masterData.staff.find(u => u.id === savedSession.id && u.status !== 'inactive');
+          if (foundInTab) {
+            bootHistory.push(nowTs);
+            sessionStorage.setItem('UNIFIED_ADMIN_BOOT_TS', JSON.stringify(bootHistory));
+            await completeSSO(foundInTab);
+            return;
+          }
+          sessionStorage.removeItem(SESSION_KEY);
         }
-        sessionStorage.removeItem(SESSION_KEY);
       }
 
       // Chỉ khôi phục tự động từ localStorage đối với tài khoản thường (Duty), TUYỆT ĐỐI không tự đăng nhập Admin
