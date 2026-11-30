@@ -1216,8 +1216,8 @@
         { code: 'E',        systemShift: 'Ca Chiều',   timeRange: '14:00 - 22:00', note: 'Ca Chiều (Evening)' },
         { code: 'E1',       systemShift: 'Ca Chiều',   timeRange: '14:00 - 22:00', note: 'Ca Chiều 1' },
         { code: 'E-BOILER', systemShift: 'E-Boiler',   timeRange: '14:00 - 22:00', note: 'Ca Chiều Lò Hơi (E-Boiler)' },
-        { code: 'N',        systemShift: 'Ca Đêm',     timeRange: '22:00 - 06:00', note: 'Ca Đêm (Night)' },
-        { code: 'N1',       systemShift: 'Ca Đêm',     timeRange: '22:00 - 06:00', note: 'Ca Đêm 1' },
+        { code: 'N',        systemShift: 'Ca Đêm',     timeRange: '22:00 - 07:00 (+1)', note: 'Ca Đêm (22:00 đêm nay đến 07:00 hôm sau)' },
+        { code: 'N1',       systemShift: 'Ca Đêm',     timeRange: '22:00 - 07:00 (+1)', note: 'Ca Đêm 1 (22:00 - 07:00 hôm sau)' },
         { code: 'BQ1',      systemShift: 'BQ1',        timeRange: 'Banquet 1',     note: 'Trực Banquet 1 (BQ1)' },
         { code: 'BQ2',      systemShift: 'BQ2',        timeRange: 'Banquet 2',     note: 'Trực Banquet 2 (BQ2)' },
         { code: 'OFF',      systemShift: 'OFF',        timeRange: 'Nghỉ',          note: 'Ngày nghỉ tuần' },
@@ -1375,11 +1375,29 @@
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
 
+    function getYesterdayDateStr() {
+      const d = new Date();
+      d.setDate(d.getDate() - 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    // Ca Đêm bắt đầu từ 22:00 đêm nay đến hết 07:00 AM ngày hôm sau
     function getCurrentShiftByClock() {
       const h = new Date().getHours();
-      if (h >= 6 && h < 14) return 'Ca Sáng';
+      if (h >= 7 && h < 14) return 'Ca Sáng';
       if (h >= 14 && h < 22) return 'Ca Chiều';
       return 'Ca Đêm';
+    }
+
+    // Xác định ngày phân ca đang hiệu lực:
+    // - Từ 00:00 đến 06:59: Ca Đêm đang trực thuộc ngày HÔM QUA (bắt đầu từ 22:00 đêm qua đến hết 07:00 sáng nay)
+    // - Từ 07:00 trở đi: tất cả các ca (kể cả Ca Đêm 22:00 tối nay) thuộc ngày HÔM NAY
+    function getOperationalShiftDateStr(shiftName = getCurrentShiftByClock()) {
+      const h = new Date().getHours();
+      if (shiftName === 'Ca Đêm' && h < 7) {
+        return getYesterdayDateStr();
+      }
+      return getTodayDateStr();
     }
 
     // === TIỆN ÍCH NGÀY & GIAI ĐOẠN PHÂN CA ===
@@ -1468,9 +1486,10 @@
     }
 
     // Lấy danh sách nhân sự đang trực ĐÚNG ca chỉ định TỪ BẢNG PHÂN CA (ưu tiên chức danh có Duty lên đầu)
-    function getOnDutyRosterPeople(shiftName = getCurrentShiftByClock()) {
-      const todayStr = getTodayDateStr();
-      const onShift = (masterData.rosterStaff || []).filter(r => getShiftForStaffOnDate(r.id, todayStr) === shiftName);
+    // Ca Đêm từ 00:00 - 06:59 tự động ánh xạ theo lịch Ca Đêm của ngày hôm qua (22:00 hôm qua -> 07:00 sáng nay)
+    function getOnDutyRosterPeople(shiftName = getCurrentShiftByClock(), customDateStr = null) {
+      const targetDateStr = customDateStr || getOperationalShiftDateStr(shiftName);
+      const onShift = (masterData.rosterStaff || []).filter(r => getShiftForStaffOnDate(r.id, targetDateStr) === shiftName);
       return sortRosterPrioritizeDuty(onShift);
     }
 
@@ -1763,19 +1782,41 @@
       const todayStr = getTodayDateStr();
       const currentShift = getCurrentShiftByClock();
 
-      // Lịch trực hôm nay cho Sổ Duty: tách đúng từng ca theo ánh xạ bảng phân ca (ưu tiên chức danh có Duty lên đầu)
-      const dutyScheduleToday = sortRosterPrioritizeDuty(masterData.rosterStaff || []).map((r, idx) => {
-        const sh = getShiftForStaffOnDate(r.id, todayStr);
-        if (!sh || sh === 'OFF') return null;
-        const rawCode = getRawCodeForStaffOnDate(r.id, todayStr);
-        return {
-          id: `SCH-SYNC-${idx + 1}`,
-          date: todayStr,
-          shift: sh,
-          staffName: r.name,
-          note: `Phân ca${rawCode && rawCode !== sh ? ' [' + rawCode + ']' : ''} (${r.employeeCode || 'KT'})`
-        };
-      }).filter(Boolean);
+      // Lịch trực hôm nay cho Sổ Duty:
+      // - Từ 00:00 - 06:59: Ca Đêm đang trực thuộc ngày hôm qua (22:00 hôm qua -> 07:00 sáng nay)
+      // - Từ 07:00 trở đi: dùng toàn bộ lịch phân ca ngày hôm nay
+      const isOvernightCarryover = new Date().getHours() < 7;
+      const yesterdayStr = getYesterdayDateStr();
+      const sortedRoster = sortRosterPrioritizeDuty(masterData.rosterStaff || []);
+      const dutyScheduleToday = [];
+      let schSeq = 1;
+
+      sortedRoster.forEach(r => {
+        const shToday = getShiftForStaffOnDate(r.id, todayStr);
+        if (shToday && shToday !== 'OFF' && !(isOvernightCarryover && shToday === 'Ca Đêm')) {
+          const rawCode = getRawCodeForStaffOnDate(r.id, todayStr);
+          dutyScheduleToday.push({
+            id: `SCH-SYNC-${schSeq++}`,
+            date: todayStr,
+            shift: shToday,
+            staffName: r.name,
+            note: `Phân ca${rawCode && rawCode !== shToday ? ' [' + rawCode + ']' : ''} (${r.employeeCode || 'KT'})`
+          });
+        }
+        if (isOvernightCarryover) {
+          const shPrev = getShiftForStaffOnDate(r.id, yesterdayStr);
+          if (shPrev === 'Ca Đêm') {
+            const rawPrev = getRawCodeForStaffOnDate(r.id, yesterdayStr);
+            dutyScheduleToday.push({
+              id: `SCH-SYNC-${schSeq++}`,
+              date: todayStr,
+              shift: 'Ca Đêm',
+              staffName: r.name,
+              note: `Ca đêm ${formatVnShort(yesterdayStr)}→07:00${rawPrev && rawPrev !== 'Ca Đêm' ? ' [' + rawPrev + ']' : ''} (${r.employeeCode || 'KT'})`
+            });
+          }
+        }
+      });
 
       const onDutyNow = getOnDutyRosterPeople(currentShift);
 
@@ -1903,9 +1944,13 @@
 
       // Hiển thị danh sách nhân sự đang trực ca hiện tại TỪ BẢNG PHÂN CA
       const shiftNow = getCurrentShiftByClock();
-      const onDuty = getOnDutyRosterPeople(shiftNow);
+      const opDateStr = getOperationalShiftDateStr(shiftNow);
+      const onDuty = getOnDutyRosterPeople(shiftNow, opDateStr);
       const namesStr = onDuty.length > 0 ? onDuty.map(r => r.name).join(', ') : 'Chưa xếp lịch ca này';
-      document.getElementById('hdrShiftInfo').textContent = `${shiftNow} (${getTodayDateStr().split('-').reverse().join('/')}): ${namesStr}`;
+      const dateBadge = (shiftNow === 'Ca Đêm' && new Date().getHours() < 7)
+        ? `đêm ${formatVnShort(opDateStr)} → 07:00 ${formatVnShort(getTodayDateStr())}`
+        : formatVnDate(opDateStr);
+      document.getElementById('hdrShiftInfo').textContent = `${shiftNow} (${dateBadge}): ${namesStr}`;
 
       const dockAdminBtn = document.getElementById('dockAdminBtn');
       if (dockAdminBtn) dockAdminBtn.classList.toggle('hidden', !isAdmin);
@@ -2230,7 +2275,7 @@
         const shiftDefs = [
           { name: 'Ca Sáng',    label: 'Ca 1 · Ca Sáng',  time: '06:00 – 14:00', activeBorder: 'border-sky-400/70 ring-1 ring-sky-400/40',       titleCls: 'text-sky-300',     badgeCls: 'bg-sky-500/25 text-sky-300' },
           { name: 'Ca Chiều',   label: 'Ca 2 · Ca Chiều', time: '14:00 – 22:00', activeBorder: 'border-amber-400/70 ring-1 ring-amber-400/40',   titleCls: 'text-amber-300',   badgeCls: 'bg-amber-500/25 text-amber-300' },
-          { name: 'Ca Đêm',     label: 'Ca 3 · Ca Đêm',   time: '22:00 – 06:00', activeBorder: 'border-purple-400/70 ring-1 ring-purple-400/40', titleCls: 'text-purple-300',  badgeCls: 'bg-purple-500/25 text-purple-300' },
+          { name: 'Ca Đêm',     label: 'Ca 3 · Ca Đêm',   time: '22:00 – 07:00 (+1)', activeBorder: 'border-purple-400/70 ring-1 ring-purple-400/40', titleCls: 'text-purple-300',  badgeCls: 'bg-purple-500/25 text-purple-300' },
           { name: 'Hành Chánh', label: 'Hành Chánh',      time: '08:00 – 17:00', activeBorder: 'border-emerald-400/70 ring-1 ring-emerald-400/40', titleCls: 'text-emerald-300', badgeCls: 'bg-emerald-500/25 text-emerald-300' },
           { name: 'M-Boiler',   label: 'M-Boiler',        time: 'Lò hơi sáng',   activeBorder: 'border-cyan-400/70 ring-1 ring-cyan-400/40',     titleCls: 'text-cyan-300',    badgeCls: 'bg-cyan-500/25 text-cyan-300' },
           { name: 'E-Boiler',   label: 'E-Boiler',        time: 'Lò hơi chiều',  activeBorder: 'border-orange-400/70 ring-1 ring-orange-400/40', titleCls: 'text-orange-300',  badgeCls: 'bg-orange-500/25 text-orange-300' },
