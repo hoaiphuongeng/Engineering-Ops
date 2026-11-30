@@ -4,6 +4,8 @@
   let lastMasterData = null;
   let powerSwitchPageHooked = false;
   let dutyHooksApplied = false;
+  let powerReloadScheduled = false;
+  let checklistReloadScheduled = false;
   let lastChecklistWeeklyRaw = localStorage.getItem('dailycheck_weekly_shifts_v1') || '';
 
   const SUPER_ADMIN_USERNAME = 'shp';
@@ -373,6 +375,7 @@
     const isUsersListChanged = localSigBefore && localSigBefore !== incomingSig;
 
     const lastReloadedSig = sessionStorage.getItem('power_synced_sig_v5');
+    const lastPwReloadAt = Number(sessionStorage.getItem('power_last_reload_at') || '0');
     if ((isOverlayVisible || isDifferentUser || isUsersListChanged) && lastReloadedSig !== incomingSig) {
       if (isOverlayVisible && !isUsersListChanged) {
         const userInp = document.getElementById('loginUsername');
@@ -383,14 +386,19 @@
           try { window.handleLogin({ preventDefault: function () {} }); } catch {}
         }
       }
-      setTimeout(() => {
-        const ovNow = document.getElementById('authOverlay');
-        const stillBlocked = ovNow && !ovNow.classList.contains('hidden');
-        if (stillBlocked || isDifferentUser || isUsersListChanged) {
-          sessionStorage.setItem('power_synced_sig_v5', incomingSig);
-          location.reload();
-        }
-      }, 250);
+      if (!powerReloadScheduled && Date.now() - lastPwReloadAt > 3000) {
+        powerReloadScheduled = true;
+        setTimeout(() => {
+          powerReloadScheduled = false;
+          const ovNow = document.getElementById('authOverlay');
+          const stillBlocked = ovNow && !ovNow.classList.contains('hidden');
+          if (stillBlocked || isDifferentUser || isUsersListChanged) {
+            sessionStorage.setItem('power_synced_sig_v5', incomingSig);
+            sessionStorage.setItem('power_last_reload_at', String(Date.now()));
+            location.reload();
+          }
+        }, 300);
+      }
       return;
     }
 
@@ -437,12 +445,15 @@
       document.querySelector('#root form input[type="password"]') &&
       !document.querySelector('#root header')
     );
+    const lastClReloadAt = Number(sessionStorage.getItem('checklist_last_reload_at') || '0');
     if (curStoredId !== targetChecklistUserId || isChecklistLoginShowing) {
       localStorage.setItem('dailycheck_current_user_id_real_v1', targetChecklistUserId);
       const reloadKey = 'checklist_sso_reload_cnt_' + targetChecklistUserId;
       const cnt = Number(sessionStorage.getItem(reloadKey) || '0');
-      if (cnt < 2) {
+      if (!checklistReloadScheduled && cnt < 2 && Date.now() - lastClReloadAt > 3000) {
+        checklistReloadScheduled = true;
         sessionStorage.setItem(reloadKey, String(cnt + 1));
+        sessionStorage.setItem('checklist_last_reload_at', String(Date.now()));
         location.reload();
         return;
       }
