@@ -65,15 +65,93 @@ function wH(t){if(!t)return"Khác";const e=t.toLowerCase();return e.includes("ca
 const v0e="daily-checklist-shp",y0e="1:690163993413:web:7c4652314a6854f2fccc2c",b0e="AIzaSyBJE6dyU1BRfhPxPggICB5TFt8LkO-3-qg",_0e="daily-checklist-shp.firebaseapp.com",w0e="(default)",T0e="daily-checklist-shp.firebasestorage.app",k0e="690163993413",wf={projectId:v0e,appId:y0e,apiKey:b0e,authDomain:_0e,firestoreDatabaseId:w0e,storageBucket:T0e,messagingSenderId:k0e},nu={...wf},m4=Qle().length===0?MH(nu):j5(),S0e=g0e(m4),Or=nu.firestoreDatabaseId&&nu.firestoreDatabaseId!=="(default)"?nF(m4,nu.firestoreDatabaseId):nF(m4);
 let authReadyPromise=ede(S0e).then(()=>{console.log("[Firebase Auth] Anonymous sign-in ready.")}).catch(t=>{console.warn("[Firebase Auth] Anonymous sign-in skipped:",t.message)});
 function Js(t){if(t===void 0)return null;if(t===null||typeof t!="object")return t;if(Array.isArray(t))return t.map(r=>Js(r));const e={};for(const[r,n]of Object.entries(t))n!==void 0&&r!==""&&(e[r]=Js(n));return e}
+const DC_PENDING_OPS_KEY="dailycheck_pending_ops_v1";
 class E0e{
   constructor(){
     this.unsubs=[];
-    this.status="connecting";
+    this.status=typeof navigator<"u"&&!navigator.onLine?"offline":"connecting";
     this.lastError=null;
     this.statusListeners=new Set;
     this.hasReceivedInitialSnapshot=!1;
     this.retryTimer=null;
-    typeof window<"u"&&(window.addEventListener("online",()=>{this.lastCallbacks&&this.initListeners(this.lastCallbacks)}),window.addEventListener("offline",()=>this.updateStatus("offline")));
+    this.isFlushing=!1;
+    if(typeof window<"u"){
+      window.__dailycheckFlushOfflineQueue=()=>this.flushPendingOps();
+      window.addEventListener("online",()=>{
+        this.flushPendingOps().finally(()=>{
+          this.lastCallbacks&&this.initListeners(this.lastCallbacks);
+        });
+      });
+      window.addEventListener("offline",()=>this.updateStatus("offline"));
+      setInterval(()=>{
+        if(navigator.onLine&&this.getPendingOps().length>0){
+          this.flushPendingOps();
+        }
+      },2e4);
+    }
+  }
+  getPendingOps(){
+    try{
+      const raw=JSON.parse(localStorage.getItem(DC_PENDING_OPS_KEY)||"[]");
+      return Array.isArray(raw)?raw:[];
+    }catch{return[]}
+  }
+  savePendingOps(ops){
+    try{localStorage.setItem(DC_PENDING_OPS_KEY,JSON.stringify(ops))}catch{}
+  }
+  enqueueOp(op){
+    const ops=this.getPendingOps();
+    if(op.type==="schedules"){
+      const filtered=ops.filter(x=>x.type!=="schedules");
+      filtered.push(op);
+      this.savePendingOps(filtered);
+    }else if(op.type==="set"&&op.data&&op.data.id){
+      const filtered=ops.filter(x=>!(x.type==="set"&&x.col===op.col&&x.data&&x.data.id===op.data.id));
+      filtered.push(op);
+      this.savePendingOps(filtered);
+    }else{
+      ops.push(op);
+      this.savePendingOps(ops);
+    }
+    this.updateStatus("offline");
+  }
+  async flushPendingOps(){
+    if(this.isFlushing||(typeof navigator<"u"&&!navigator.onLine))return;
+    const ops=this.getPendingOps();
+    if(ops.length===0)return;
+    this.isFlushing=!0;
+    try{
+      await authReadyPromise;
+      const remaining=[];
+      for(let idx=0;idx<ops.length;idx++){
+        const op=ops[idx];
+        try{
+          if(op.type==="set"){
+            await dp(ki(Or,op.col,String(op.data.id)),Js(op.data),op.merge?{merge:!0}:{});
+          }else if(op.type==="batch"){
+            for(let i=0;i<op.items.length;i+=400){
+              const chunk=op.items.slice(i,i+400),r=Vy(Or);
+              chunk.forEach(n=>{n&&n.id&&r.set(ki(Or,op.col,String(n.id)),Js(n),{merge:!0})});
+              await r.commit();
+            }
+          }else if(op.type==="del"){
+            await qk(ki(Or,op.col,String(op.id)));
+          }else if(op.type==="schedules"){
+            await dp(ki(Or,"schedules","weekly"),Js({map:op.data,updatedAt:new Date().toISOString()}),{merge:!0});
+          }
+        }catch(err){
+          remaining.push(...ops.slice(idx));
+          this.updateStatus("offline",(err==null?void 0:err.message)||"Đang chờ mạng để đồng bộ");
+          break;
+        }
+      }
+      this.savePendingOps(remaining);
+      if(remaining.length===0){
+        this.updateStatus("connected");
+      }
+    }finally{
+      this.isFlushing=!1;
+    }
   }
   updateStatus(e,err=null){
     if(err)this.lastError=err;else if(e==="connected")this.lastError=null;
@@ -85,7 +163,13 @@ class E0e{
   initListeners(e){
     this.lastCallbacks=e;
     this.stopListeners();
+    if(typeof navigator<"u"&&!navigator.onLine){
+      this.updateStatus("offline");
+      e.onReady&&e.onReady();
+      return()=>this.stopListeners();
+    }
     this.updateStatus("connecting");
+    this.flushPendingOps();
     let cancelled=!1;
     const r={recs:!1,tmpls:!1,emps:!1,ready:!1},s=()=>{!r.ready&&r.emps&&r.tmpls&&r.recs&&(r.ready=!0,e.onReady&&e.onReady())},l=setTimeout(()=>{r.ready||(r.ready=!0,e.onReady&&e.onReady())},2500);
     this.unsubs.push(()=>{cancelled=!0;clearTimeout(l)});
@@ -117,8 +201,13 @@ class E0e{
         }
       };
       wCol("records","recs",N=>{
-        N.sort((P,j)=>new Date(j.completedAt||j.date).getTime()-new Date(P.completedAt||P.date).getTime());
-        (N.length>0||kH().length===0)&&e.onRecordsChange&&e.onRecordsChange(N);
+        // Gộp các phiếu tạo lúc offline chưa kịp đẩy lên Firestore để không bị mất
+        const pendingRecs=this.getPendingOps().filter(x=>x.type==="set"&&x.col==="records"&&x.data&&x.data.id).map(x=>x.data);
+        const map=new Map(N.map(x=>[String(x.id),x]));
+        pendingRecs.forEach(x=>map.set(String(x.id),x));
+        const merged=Array.from(map.values());
+        merged.sort((P,j)=>new Date(j.completedAt||j.date).getTime()-new Date(P.completedAt||P.date).getTime());
+        (merged.length>0||kH().length===0)&&e.onRecordsChange&&e.onRecordsChange(merged);
       },hhe);
       wCol("templates","tmpls",N=>{
         (N.length>0||foe().length===0)&&e.onTemplatesChange&&e.onTemplatesChange(N);
@@ -131,8 +220,12 @@ class E0e{
         N&&e.onSchedulesChange&&e.onSchedulesChange(N.map&&typeof N.map=="object"?N.map:N);
       },()=>{}));
       wCol("supplementalRequests",null,N=>{
-        N.sort((P,j)=>new Date(j.requestedAt).getTime()-new Date(P.requestedAt).getTime());
-        (N.length>0||$p().length===0)&&e.onSupplementalRequestsChange&&e.onSupplementalRequestsChange(N);
+        const pendingSup=this.getPendingOps().filter(x=>x.type==="set"&&x.col==="supplementalRequests"&&x.data&&x.data.id).map(x=>x.data);
+        const map=new Map(N.map(x=>[String(x.id),x]));
+        pendingSup.forEach(x=>map.set(String(x.id),x));
+        const merged=Array.from(map.values());
+        merged.sort((P,j)=>new Date(j.requestedAt).getTime()-new Date(P.requestedAt).getTime());
+        (merged.length>0||$p().length===0)&&e.onSupplementalRequestsChange&&e.onSupplementalRequestsChange(merged);
       });
     });
     return()=>this.stopListeners();
@@ -142,26 +235,53 @@ class E0e{
     this.unsubs.forEach(e=>{try{e()}catch{}});
     this.unsubs=[];
   }
+  async _withTimeout(promise,ms=5000){
+    return Promise.race([promise,new Promise((_,rej)=>setTimeout(()=>rej(new Error("Offline timeout")),ms))]);
+  }
   async _set(c,e,m=!1){
     if(!e||!e.id)return;
-    await authReadyPromise;
-    await dp(ki(Or,c,String(e.id)),Js(e),m?{merge:!0}:{});
-    this.updateStatus("connected");
+    if(typeof navigator<"u"&&!navigator.onLine){
+      this.enqueueOp({type:"set",col:c,data:e,merge:m,at:Date.now()});
+      return;
+    }
+    try{
+      await authReadyPromise;
+      await this._withTimeout(dp(ki(Or,c,String(e.id)),Js(e),m?{merge:!0}:{}));
+      this.updateStatus("connected");
+    }catch(err){
+      this.enqueueOp({type:"set",col:c,data:e,merge:m,at:Date.now()});
+    }
   }
   async _batch(c,e){
     if(!Array.isArray(e)||e.length===0)return;
-    await authReadyPromise;
-    for(let i=0;i<e.length;i+=400){
-      const chunk=e.slice(i,i+400),r=Vy(Or);
-      chunk.forEach(n=>{n&&n.id&&r.set(ki(Or,c,String(n.id)),Js(n),{merge:!0})});
-      await r.commit();
+    if(typeof navigator<"u"&&!navigator.onLine){
+      this.enqueueOp({type:"batch",col:c,items:e,at:Date.now()});
+      return;
     }
-    this.updateStatus("connected");
+    try{
+      await authReadyPromise;
+      for(let i=0;i<e.length;i+=400){
+        const chunk=e.slice(i,i+400),r=Vy(Or);
+        chunk.forEach(n=>{n&&n.id&&r.set(ki(Or,c,String(n.id)),Js(n),{merge:!0})});
+        await this._withTimeout(r.commit(),8000);
+      }
+      this.updateStatus("connected");
+    }catch(err){
+      this.enqueueOp({type:"batch",col:c,items:e,at:Date.now()});
+    }
   }
   async _del(c,e){
     if(!e)return;
-    await authReadyPromise;
-    await qk(ki(Or,c,String(e)));
+    if(typeof navigator<"u"&&!navigator.onLine){
+      this.enqueueOp({type:"del",col:c,id:String(e),at:Date.now()});
+      return;
+    }
+    try{
+      await authReadyPromise;
+      await this._withTimeout(qk(ki(Or,c,String(e))));
+    }catch(err){
+      this.enqueueOp({type:"del",col:c,id:String(e),at:Date.now()});
+    }
   }
   addRecord(e){return this._set("records",e)}
   updateRecord(e){return this._set("records",e,!0)}
@@ -171,13 +291,23 @@ class E0e{
   saveEmployees(e){return this._batch("employees",e)}
   deleteEmployee(e){return this._del("employees",e)}
   async saveSchedules(e){
-    await authReadyPromise;
-    await dp(ki(Or,"schedules","weekly"),Js({map:e,updatedAt:new Date().toISOString()}),{merge:!0});
+    if(typeof navigator<"u"&&!navigator.onLine){
+      this.enqueueOp({type:"schedules",data:e,at:Date.now()});
+      return;
+    }
+    try{
+      await authReadyPromise;
+      await this._withTimeout(dp(ki(Or,"schedules","weekly"),Js({map:e,updatedAt:new Date().toISOString()}),{merge:!0}));
+      this.updateStatus("connected");
+    }catch(err){
+      this.enqueueOp({type:"schedules",data:e,at:Date.now()});
+    }
   }
   addSupplementalRequest(e){return this._set("supplementalRequests",e)}
   saveSupplementalRequests(e){return this._batch("supplementalRequests",e)}
   updateSupplementalRequest(e){return this._set("supplementalRequests",e,!0)}
   async seedIfEmpty(e){
+    if(typeof navigator<"u"&&!navigator.onLine)return;
     try{
       await authReadyPromise;
       if((await _f(Xs(Or,"employees"))).empty){
