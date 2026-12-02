@@ -685,10 +685,10 @@
     </div>
 
     <div class="flex items-center gap-2 shrink-0">
-      <div id="cloudBadge" class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-800 border border-slate-700 text-[11px] font-semibold text-slate-300" title="Trạng thái đồng bộ SSO & 3 hệ thống">
+      <button type="button" id="cloudBadge" onclick="flushPendingOfflineSync(true)" class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-300 cursor-pointer transition" title="Trạng thái kết nối • Bấm để đồng bộ ngay">
         <span id="cloudDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
         <span id="cloudLabel" class="hidden sm:inline">Đang kết nối...</span>
-      </div>
+      </button>
       <button onclick="logoutSSO()" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
         <i data-lucide="log-out" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Thoát</span>
       </button>
@@ -1332,19 +1332,82 @@
       window._toastTimer = setTimeout(() => el.classList.add('opacity-0'), 2800);
     }
 
+    const OFFLINE_QUEUE_KEY = 'UNIFIED_PENDING_SYNC_QUEUE_V1';
+    const BMS_LOCAL_BACKUP_KEY = 'UNIFIED_BMS_LOCAL_STATE_V1';
+    let isFlushingOfflineQueue = false;
+
+    function getOfflineQueue() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || 'null');
+        return raw && typeof raw === 'object' ? raw : { masterDirty: false, bmsDirty: false, updatedAt: 0 };
+      } catch {
+        return { masterDirty: false, bmsDirty: false, updatedAt: 0 };
+      }
+    }
+
+    function saveOfflineQueue(q) {
+      try {
+        localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify({
+          masterDirty: Boolean(q.masterDirty),
+          bmsDirty: Boolean(q.bmsDirty),
+          updatedAt: Date.now()
+        }));
+      } catch {}
+    }
+
+    function getPendingSyncCount() {
+      const q = getOfflineQueue();
+      return (q.masterDirty ? 1 : 0) + (q.bmsDirty ? 1 : 0);
+    }
+
+    function markOfflinePending(kind) {
+      const q = getOfflineQueue();
+      if (kind === 'master') q.masterDirty = true;
+      if (kind === 'bms') q.bmsDirty = true;
+      saveOfflineQueue(q);
+      setCloudUI(navigator.onLine ? 'pending' : 'offline');
+    }
+
+    function clearOfflinePending(kind) {
+      const q = getOfflineQueue();
+      if (kind === 'master') q.masterDirty = false;
+      if (kind === 'bms') q.bmsDirty = false;
+      saveOfflineQueue(q);
+    }
+
     function setCloudUI(state) {
       const dot = document.getElementById('cloudDot');
       const lbl = document.getElementById('cloudLabel');
-      if (state === 'online') {
-        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-        lbl.textContent = 'Đồng bộ SSO & Phân Ca';
+      const badge = document.getElementById('cloudBadge');
+      if (!dot || !lbl) return;
+      const pendingCnt = getPendingSyncCount();
+      if (!navigator.onLine || state === 'offline') {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        lbl.textContent = pendingCnt > 0 ? `Offline • Chờ đồng bộ (${pendingCnt})` : 'Offline (Lưu cục bộ)';
+        if (badge) badge.className = 'flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-[11px] font-semibold text-amber-200 cursor-pointer transition';
       } else if (state === 'syncing') {
         dot.className = 'w-2 h-2 rounded-full bg-sky-400 animate-ping';
-        lbl.textContent = 'Đang đồng bộ...';
+        lbl.textContent = 'Đang đồng bộ Cloud...';
+        if (badge) badge.className = 'flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-sky-500/15 border border-sky-500/40 text-[11px] font-semibold text-sky-200 cursor-pointer transition';
+      } else if (pendingCnt > 0 || state === 'pending') {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+        lbl.textContent = `Chờ đồng bộ (${pendingCnt})`;
+        if (badge) badge.className = 'flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-[11px] font-semibold text-amber-200 cursor-pointer transition';
       } else {
-        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-        lbl.textContent = 'Offline (Local)';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        lbl.textContent = 'Đồng bộ Cloud';
+        if (badge) badge.className = 'flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-300 cursor-pointer transition';
       }
+    }
+
+    function broadcastNetworkStatus(isOnline, triggerSync = false) {
+      const msg = { type: 'UNIFIED_NETWORK_STATUS', online: Boolean(isOnline), triggerSync: Boolean(triggerSync) };
+      ['frame-checklist', 'frame-duty', 'frame-power', 'frame-log', 'frame-stock'].forEach(id => {
+        const fr = document.getElementById(id);
+        if (fr && fr.dataset.loaded === '1' && fr.contentWindow) {
+          fr.contentWindow.postMessage(msg, '*');
+        }
+      });
     }
 
     function mapToChecklistShift(s) {
@@ -1612,7 +1675,8 @@
             const remoteTs = Number(normalizedRemote.updatedAt || 0);
             const localTs = Number(masterData.updatedAt || 0);
 
-            if (localIsSeed || (remoteHash !== lastHash && remoteTs >= localTs)) {
+            const hasPendingLocalMaster = getOfflineQueue().masterDirty;
+            if (!hasPendingLocalMaster && (localIsSeed || (remoteHash !== lastHash && remoteTs >= localTs))) {
               masterData = normalizedRemote;
               lastHash = remoteHash;
               localStorage.setItem(MASTER_KEY, JSON.stringify(masterData));
@@ -1722,11 +1786,24 @@
 
       const { dcEmployees, dcWeekly, powerUsers } = await syncLocalStorageForAllTabs();
 
+      // Nếu đang mất mạng: lưu cục bộ & đưa vào hàng đợi tự động đồng bộ khi có mạng
+      if (!navigator.onLine || !cloudRef) {
+        markOfflinePending('master');
+        showToast('Đang Offline: Đã lưu cục bộ, sẽ tự động đồng bộ khi có mạng!');
+        return false;
+      }
+
       setCloudUI('syncing');
+      let masterWriteOk = false;
       const tasks = [];
 
       if (cloudRef) {
-        tasks.push(set(cloudRef, masterData).catch(e => console.warn('Master RTDB write:', e)));
+        tasks.push(
+          Promise.race([
+            set(cloudRef, masterData).then(() => { masterWriteOk = true; }),
+            new Promise((_, rej) => setTimeout(() => rej(new Error('RTDB timeout')), 6000))
+          ]).catch(e => { console.warn('Master RTDB write:', e); })
+        );
       }
 
       if (checklistDb) {
@@ -1760,7 +1837,6 @@
             const pwDocRef = doc(powerDb, 'resortpower_sync', 'main_state_v5');
             const snap = await getDoc(pwDocRef);
             if (snap.exists()) {
-              // Chỉ cập nhật danh sách users, không làm thay đổi mốc lastUpdated của dữ liệu điện nước
               await setDoc(pwDocRef, { users: powerUsers }, { merge: true });
             }
           } catch (e) {
@@ -1770,8 +1846,66 @@
       }
 
       await Promise.allSettled(tasks);
-      setCloudUI(cloudRef ? 'online' : 'offline');
+      if (masterWriteOk) {
+        clearOfflinePending('master');
+        setCloudUI('online');
+        return true;
+      } else {
+        markOfflinePending('master');
+        return false;
+      }
     }
+
+    async function flushPendingOfflineSync(manualNotify = false) {
+      if (!navigator.onLine) {
+        setCloudUI('offline');
+        if (manualNotify) showToast('Hiện chưa có kết nối mạng. Dữ liệu vẫn được lưu an toàn trên máy!');
+        return;
+      }
+      if (isFlushingOfflineQueue) return;
+      isFlushingOfflineQueue = true;
+      try {
+        const q = getOfflineQueue();
+        let syncedAny = false;
+
+        if (q.masterDirty) {
+          const ok = await pushMasterAndAllBackends(true);
+          if (ok) syncedAny = true;
+        }
+
+        if (q.bmsDirty && bmsLogRef) {
+          try {
+            const localBms = latestBmsPayload || JSON.parse(localStorage.getItem(BMS_LOCAL_BACKUP_KEY) || 'null');
+            if (localBms && localBms.deviceState) {
+              setCloudUI('syncing');
+              await Promise.race([
+                set(bmsLogRef, localBms),
+                new Promise((_, rej) => setTimeout(() => rej(new Error('BMS timeout')), 6000))
+              ]);
+              clearOfflinePending('bms');
+              syncedAny = true;
+            } else {
+              clearOfflinePending('bms');
+            }
+          } catch (e) {
+            console.warn('Flush BMS offline queue failed:', e);
+          }
+        }
+
+        // Báo cho tất cả module con đang mở tự đồng bộ hàng đợi offline của riêng mình
+        broadcastNetworkStatus(true, true);
+        setCloudUI(getPendingSyncCount() > 0 ? 'pending' : 'online');
+
+        if (syncedAny) {
+          showToast('Đã có mạng trở lại • Tự động đồng bộ dữ liệu lên Cloud thành công!');
+        } else if (manualNotify) {
+          showToast('Kết nối ổn định • Toàn bộ dữ liệu đã được đồng bộ Cloud!');
+        }
+      } finally {
+        isFlushingOfflineQueue = false;
+      }
+    }
+    window.flushPendingOfflineSync = flushPendingOfflineSync;
 
     // PHÁT GÓI TIN SSO (từ staff) + ÁNH XẠ THỰC HIỆN (HOÀN TOÀN TỪ rosterStaff + weeklyRoster)
     async function buildUnifiedSyncPayload() {
@@ -1887,8 +2021,13 @@
             datalogs: msg.datalogs || [],
             updatedAt: Date.now()
           };
-          if (bmsLogRef) {
-            set(bmsLogRef, latestBmsPayload).catch(e => console.warn('BMS RTDB write:', e));
+          try { localStorage.setItem(BMS_LOCAL_BACKUP_KEY, JSON.stringify(latestBmsPayload)); } catch {}
+          if (bmsLogRef && navigator.onLine) {
+            set(bmsLogRef, latestBmsPayload)
+              .then(() => { clearOfflinePending('bms'); setCloudUI('online'); })
+              .catch(e => { console.warn('BMS RTDB write:', e); markOfflinePending('bms'); });
+          } else {
+            markOfflinePending('bms');
           }
         }
         return;
@@ -3941,13 +4080,42 @@
       }
     };
 
+    window.addEventListener('online', () => {
+      setCloudUI('syncing');
+      flushPendingOfflineSync(false);
+    });
+
+    window.addEventListener('offline', () => {
+      setCloudUI('offline');
+      broadcastNetworkStatus(false, false);
+      showToast('Mất kết nối mạng • Hệ thống đã chuyển sang chế độ Offline (dữ liệu lưu cục bộ)');
+    });
+
+    // Tự động thử đồng bộ lại mỗi 15 giây nếu còn dữ liệu đang chờ trong hàng đợi offline
+    setInterval(() => {
+      if (navigator.onLine && getPendingSyncCount() > 0) {
+        flushPendingOfflineSync(false);
+      }
+    }, 15000);
+
+    // Đăng ký Service Worker để hoạt động 100% offline khi mở PWA hoặc chuyển tab lúc mất mạng
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(e => console.warn('SW register:', e));
+      });
+    }
+
     window.addEventListener('DOMContentLoaded', async () => {
       lucide.createIcons();
       lastHash = computeHash(masterData);
+      setCloudUI(navigator.onLine ? 'online' : 'offline');
       initCloudConnections();
+      if (navigator.onLine && getPendingSyncCount() > 0) {
+        setTimeout(() => flushPendingOfflineSync(false), 1200);
+      }
 
-      // Chờ tải dữ liệu tài khoản & nhân viên trực ca mới nhất từ Cloud (tối đa 1.8s) trước khi tự đăng nhập
-      if (cloudRef) {
+      // Chờ tải dữ liệu tài khoản & nhân viên trực ca mới nhất từ Cloud (tối đa 1.8s) nếu đang có mạng
+      if (cloudRef && navigator.onLine) {
         try {
           const initialSnap = await Promise.race([
             get(cloudRef),

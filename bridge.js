@@ -1158,6 +1158,37 @@
     }
   }
 
+  // ==================== 8. TỰ ĐỘNG ĐỒNG BỘ LẠI KHI CÓ MẠNG TRỞ LẠI ====================
+  function triggerModuleReconnectSync() {
+    if (!navigator.onLine) return;
+    try {
+      if (isChecklistModule() && typeof window.__dailycheckFlushOfflineQueue === 'function') {
+        window.__dailycheckFlushOfflineQueue();
+      }
+      if (isPowerModule()) {
+        if (typeof window.syncPendingToCloud === 'function') window.syncPendingToCloud();
+        else if (typeof window.syncToFirebase === 'function') window.syncToFirebase();
+        else if (typeof window.saveState === 'function') window.saveState();
+      }
+      if (isDutyModule()) {
+        if (typeof window.syncToCloud === 'function') window.syncToCloud();
+        else if (typeof window.saveState === 'function') window.saveState();
+      }
+      if (isBmsLogModule() && localStorage.getItem('bms_scada_offline_dirty_v1') === '1') {
+        localStorage.removeItem('bms_scada_offline_dirty_v1');
+        if (window.parent && window.parent !== window && typeof appState !== 'undefined') {
+          window.parent.postMessage({
+            type: 'BMS_LOG_UPDATE',
+            deviceState: appState,
+            datalogs: typeof datalogs !== 'undefined' ? datalogs : []
+          }, '*');
+        }
+      }
+    } catch (e) {
+      console.warn('Module reconnect sync:', e);
+    }
+  }
+
   // ==================== LẮNG NGHE GÓI TIN TỪ MASTER ====================
   window.addEventListener('message', function (event) {
     const data = event.data;
@@ -1177,6 +1208,13 @@
 
     if (data.type === 'UNIFIED_DOCK_STATE' && data.dockState) {
       applyDockOffsetToModule(data.dockState);
+      return;
+    }
+
+    if (data.type === 'UNIFIED_NETWORK_STATUS') {
+      if (data.online && data.triggerSync) {
+        triggerModuleReconnectSync();
+      }
       return;
     }
 
@@ -1266,6 +1304,9 @@
           const h = JSON.stringify({ d: appState, l: datalogs || [] });
           if (h !== lastBmsSyncedHash) {
             lastBmsSyncedHash = h;
+            if (!navigator.onLine) {
+              try { localStorage.setItem('bms_scada_offline_dirty_v1', '1'); } catch {}
+            }
             window.parent.postMessage({
               type: 'BMS_LOG_UPDATE',
               deviceState: appState,
@@ -1276,5 +1317,9 @@
         return res;
       };
     }
+
+    window.addEventListener('online', () => {
+      setTimeout(triggerModuleReconnectSync, 600);
+    });
   });
 })();
