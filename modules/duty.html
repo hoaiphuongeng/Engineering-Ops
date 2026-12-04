@@ -521,7 +521,7 @@
                         <h2 class="font-bold text-lg flex items-center gap-2">
                             <i data-lucide="activity" class="w-5 h-5 text-ios-blue"></i> Tổng Quan Vận Hành Kỹ Thuật
                         </h2>
-                        <p class="text-[11px] text-slate-500">Chỉ hiển thị dữ liệu của <strong>ca đang chọn</strong> và các công việc <strong>tồn đọng từ ca trước</strong> chuyển sang.</p>
+                        <p class="text-[11px] text-slate-500">Hiển thị đầy đủ công việc trong <strong>ca đang chọn</strong> (bao gồm cả việc đã hoàn thành) và lỗi <strong>tồn đọng từ ca trước</strong>. Bấm vào các thẻ khu vực / tình trạng lỗi để xem danh sách chi tiết.</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                         <input type="date" id="filter-date" onchange="renderDashboard(); renderTasksTable(); updateCurrentShiftCard();" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-medium">
@@ -535,42 +535,114 @@
                     </div>
                 </div>
 
-                <!-- KPI Metric Cards Grid -->
+                <!-- KPI Metric Cards Grid (Interactive Zone & Status Filters) -->
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div class="glass-card p-4 rounded-2xl space-y-2 relative">
+                    <button type="button" onclick="toggleDashboardFilter('location', 'Phòng Khách', true)" id="dash-card-loc-guest" class="text-left glass-card p-4 rounded-2xl space-y-2 relative transition-all cursor-pointer border-2 border-transparent hover:border-ios-blue/50">
                         <div class="absolute right-3 top-3 p-2 bg-ios-blue/10 text-ios-blue rounded-xl">
                             <i data-lucide="bed-double" class="w-5 h-5"></i>
                         </div>
-                        <span class="text-xs font-semibold text-slate-500 block">Lỗi Phòng Khách</span>
+                        <span class="text-xs font-semibold text-slate-500 block">Khu Vực: Phòng Khách</span>
                         <div class="text-2xl font-bold" id="stat-guest-issues">0</div>
-                        <div class="text-[11px] text-slate-500"><span class="text-ios-blue font-semibold" id="stat-guest-done">0</span> đã xử lý</div>
-                    </div>
+                        <div class="text-[11px] text-slate-500 flex items-center justify-between">
+                            <span><span class="text-ios-blue font-semibold" id="stat-guest-done">0</span> hoàn thành</span>
+                            <span class="text-[10px] font-bold text-ios-blue">Lọc &rarr;</span>
+                        </div>
+                    </button>
 
-                    <div class="glass-card p-4 rounded-2xl space-y-2 relative">
+                    <button type="button" onclick="toggleDashboardFilter('location', 'Khu Công Cộng', true)" id="dash-card-loc-public" class="text-left glass-card p-4 rounded-2xl space-y-2 relative transition-all cursor-pointer border-2 border-transparent hover:border-ios-orange/50">
                         <div class="absolute right-3 top-3 p-2 bg-ios-orange/10 text-ios-orange rounded-xl">
                             <i data-lucide="building-2" class="w-5 h-5"></i>
                         </div>
-                        <span class="text-xs font-semibold text-slate-500 block">Lỗi Khu Công Cộng</span>
+                        <span class="text-xs font-semibold text-slate-500 block">Khu Vực: Khu Công Cộng</span>
                         <div class="text-2xl font-bold" id="stat-public-issues">0</div>
-                        <div class="text-[11px] text-slate-500"><span class="text-ios-orange font-semibold" id="stat-public-done">0</span> đã xử lý</div>
-                    </div>
+                        <div class="text-[11px] text-slate-500 flex items-center justify-between">
+                            <span><span class="text-ios-orange font-semibold" id="stat-public-done">0</span> hoàn thành</span>
+                            <span class="text-[10px] font-bold text-ios-orange">Lọc &rarr;</span>
+                        </div>
+                    </button>
 
-                    <div class="glass-card p-4 rounded-2xl space-y-2 relative">
+                    <div class="glass-card p-4 rounded-2xl space-y-2 relative border-2 border-transparent">
                         <div class="absolute right-3 top-3 p-2 bg-ios-green/10 text-ios-green rounded-xl">
                             <i data-lucide="check-circle-2" class="w-5 h-5"></i>
                         </div>
-                        <span class="text-xs font-semibold text-slate-500 block">Hoàn Thành / Tồn Đọng</span>
-                        <div class="text-2xl font-bold"><span id="stat-completed" class="text-ios-green">0</span> / <span id="stat-pending" class="text-ios-red">0</span></div>
-                        <div class="text-[11px] text-slate-500">Tỷ lệ ca: <strong id="stat-rate">0%</strong></div>
+                        <span class="text-xs font-semibold text-slate-500 block">Tình Trạng: Xong / Tồn</span>
+                        <div class="text-2xl font-bold">
+                            <button type="button" onclick="toggleDashboardFilter('status', 'Hoàn thành', true)" id="dash-btn-status-done" class="text-ios-green hover:underline cursor-pointer" title="Xem công việc đã hoàn thành"><span id="stat-completed">0</span></button>
+                            <span class="text-slate-400 font-normal">/</span>
+                            <button type="button" onclick="toggleDashboardFilter('status', 'Chưa hoàn thành', true)" id="dash-btn-status-pending" class="text-ios-red hover:underline cursor-pointer" title="Xem lỗi chưa hoàn thành"><span id="stat-pending">0</span></button>
+                        </div>
+                        <div class="text-[11px] text-slate-500">Bấm số để lọc • Tỷ lệ ca: <strong id="stat-rate">0%</strong></div>
                     </div>
 
-                    <div class="glass-card p-4 rounded-2xl space-y-2 relative">
+                    <button type="button" onclick="toggleDashboardFilter('status', 'Sự cố đổi phòng', true)" id="dash-card-status-roomchange" class="text-left glass-card p-4 rounded-2xl space-y-2 relative transition-all cursor-pointer border-2 border-transparent hover:border-ios-purple/50">
                         <div class="absolute right-3 top-3 p-2 bg-ios-purple/10 text-ios-purple rounded-xl">
                             <i data-lucide="repeat" class="w-5 h-5"></i>
                         </div>
-                        <span class="text-xs font-semibold text-slate-500 block">Sự Cố Đổi Phòng Khách</span>
+                        <span class="text-xs font-semibold text-slate-500 block">Tình Trạng: Đổi Phòng</span>
                         <div class="text-2xl font-bold" id="stat-room-changes">0</div>
-                        <div class="text-[11px] text-slate-500">Theo dõi đặc biệt</div>
+                        <div class="text-[11px] text-slate-500 flex items-center justify-between">
+                            <span>Theo dõi đặc biệt</span>
+                            <span class="text-[10px] font-bold text-ios-purple">Lọc &rarr;</span>
+                        </div>
+                    </button>
+                </div>
+
+                <!-- Detailed Interactive Task List on Dashboard (Filterable by Zone & Status, showing Completed Tasks in Shift) -->
+                <div id="dashboard-detail-section" class="glass-card p-5 rounded-2xl space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/50 dark:border-slate-800/50 pb-3">
+                        <div>
+                            <h3 id="dashboard-detail-title" class="font-bold text-base flex items-center gap-2 text-ios-blue">
+                                <i data-lucide="list-filter" class="w-5 h-5"></i> Danh Sách Chi Tiết Công Việc Trong Ca
+                            </h3>
+                            <p id="dashboard-detail-subtitle" class="text-[11px] text-slate-500 mt-0.5">Hiển thị toàn bộ công việc hoàn thành, đang xử lý / tồn đọng và sự cố đổi phòng của ca.</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span id="dashboard-detail-count" class="px-2.5 py-1 rounded-full bg-ios-blue/10 text-ios-blue font-bold text-[11px]">0 mục</span>
+                            <button type="button" id="dash-clear-filters-btn" onclick="clearDashboardZoneStatusFilters()" class="hidden px-3 py-1 rounded-xl bg-ios-red/10 text-ios-red hover:bg-ios-red hover:text-white font-bold text-[11px] transition-colors cursor-pointer">
+                                Xóa lọc
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Interactive Chips: Khu vực & Tình trạng lỗi -->
+                    <div class="space-y-2.5 text-xs">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mr-1">Khu vực:</span>
+                            <button type="button" onclick="toggleDashboardFilter('location', 'ALL', false)" id="dash-chip-loc-ALL" class="px-3 py-1 rounded-full font-bold text-[11px] transition-all cursor-pointer bg-ios-blue text-white">Tất cả khu vực</button>
+                            <button type="button" onclick="toggleDashboardFilter('location', 'Phòng Khách', false)" id="dash-chip-loc-Phòng Khách" class="px-3 py-1 rounded-full font-semibold text-[11px] transition-all cursor-pointer bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300/70 dark:border-slate-700">Phòng Khách</button>
+                            <button type="button" onclick="toggleDashboardFilter('location', 'Khu Công Cộng', false)" id="dash-chip-loc-Khu Công Cộng" class="px-3 py-1 rounded-full font-semibold text-[11px] transition-all cursor-pointer bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300/70 dark:border-slate-700">Khu Công Cộng</button>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mr-1">Tình trạng lỗi:</span>
+                                <button type="button" onclick="toggleDashboardFilter('status', 'ALL', false)" id="dash-chip-st-ALL" class="px-3 py-1 rounded-full font-bold text-[11px] transition-all cursor-pointer bg-ios-blue text-white">Tất cả tình trạng</button>
+                                <button type="button" onclick="toggleDashboardFilter('status', 'Chưa hoàn thành', false)" id="dash-chip-st-Chưa hoàn thành" class="px-3 py-1 rounded-full font-semibold text-[11px] transition-all cursor-pointer bg-slate-100 dark:bg-slate-800 text-ios-red border border-ios-red/30">Chưa hoàn thành / Tồn lỗi</button>
+                                <button type="button" onclick="toggleDashboardFilter('status', 'Hoàn thành', false)" id="dash-chip-st-Hoàn thành" class="px-3 py-1 rounded-full font-semibold text-[11px] transition-all cursor-pointer bg-slate-100 dark:bg-slate-800 text-ios-green border border-ios-green/30">Hoàn thành</button>
+                                <button type="button" onclick="toggleDashboardFilter('status', 'Sự cố đổi phòng', false)" id="dash-chip-st-Sự cố đổi phòng" class="px-3 py-1 rounded-full font-semibold text-[11px] transition-all cursor-pointer bg-slate-100 dark:bg-slate-800 text-ios-purple border border-ios-purple/30">Sự cố đổi phòng</button>
+                            </div>
+
+                            <div class="relative min-w-[200px]">
+                                <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2"></i>
+                                <input type="text" id="dashboard-detail-search" oninput="renderDashboardDetailList()" placeholder="Lọc phòng / mô tả..." class="w-full pl-8 pr-3 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-ios-blue">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto max-h-96">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-200/60 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 uppercase sticky top-0">
+                                <tr>
+                                    <th class="p-3 rounded-l-xl">Ca / Ngày</th>
+                                    <th class="p-3">Khu Vực / Vị Trí</th>
+                                    <th class="p-3">Nội Dung Công Việc / Lỗi</th>
+                                    <th class="p-3">Nhân Sự</th>
+                                    <th class="p-3">Tình Trạng</th>
+                                    <th class="p-3 text-right rounded-r-xl">Thao Tác</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dashboard-detail-tbody" class="divide-y divide-slate-200/40 dark:divide-slate-800/40"></tbody>
+                        </table>
                     </div>
                 </div>
 
@@ -618,7 +690,7 @@
                             <h2 class="font-bold text-xl flex items-center gap-2">
                                 <i data-lucide="check-square" class="w-5 h-5 text-ios-green"></i> Quản Lý & Nhập Liệu Công Việc
                             </h2>
-                            <p class="text-xs text-slate-500 mt-1">Ghi nhận sự cố phòng khách, khu vực công cộng. Việc đã hoàn thành của ca trước sẽ tự ẩn, việc tồn đọng giữ lại đến khi xong.</p>
+                            <p class="text-xs text-slate-500 mt-1">Hiển thị đầy đủ các công việc hoàn thành trong ca đang chọn, đồng thời giữ lại việc tồn đọng từ ca trước đến khi xử lý xong.</p>
                         </div>
                         <button onclick="openAddTaskModal()" class="px-4 py-2.5 bg-ios-blue hover:bg-ios-blue/90 text-white rounded-xl text-xs font-bold shadow-lg flex items-center gap-2">
                             <i data-lucide="plus" class="w-4 h-4"></i> Thêm Công Việc Mới
@@ -1440,6 +1512,8 @@
         let pendingActionCallback = null;
         window.tasksDisplayLimit = 50;
         window.reportTasksDisplayLimit = 50;
+        window.dashSelectedLocation = 'ALL';
+        window.dashSelectedStatus = 'ALL';
 
         // Tự động xóa lịch sử bàn giao ca cũ hơn 30 ngày (1 tháng) để làm nhẹ hệ thống
         function pruneOldHandoverLogs() {
@@ -2031,17 +2105,183 @@
         }
 
         // Kiểm tra công việc có được hiển thị ở ca hiện tại không:
-        // - Nếu đã hoàn thành: chỉ hiển thị nếu thuộc đúng ngày & ca đang chọn.
-        // - Nếu chưa hoàn thành (tồn đọng / sự cố đổi phòng): luôn hiển thị chuyển tiếp sang ca sau cho đến khi xử lý xong.
+        // - Thuộc đúng ngày & ca đang chọn (bao gồm cả việc đã hoàn thành trong ca)
+        // - Hoặc chưa hoàn thành (tồn đọng / sự cố đổi phòng) chuyển tiếp từ ca trước sang
         function isTaskVisibleInActiveShift(task, filterDate, filterShift) {
             const isSameDate = filterDate ? task.date === filterDate : true;
             const isSameShift = (filterShift && filterShift !== 'ALL') ? task.shift === filterShift : true;
             const isCurrentShiftTask = isSameDate && isSameShift;
 
-            if (task.status === 'Hoàn thành') {
-                return isCurrentShiftTask;
+            if (isCurrentShiftTask) return true;
+            if (task.status !== 'Hoàn thành') return true;
+            return false;
+        }
+
+        // Dashboard Zone & Status Interactive Filtering
+        function toggleDashboardFilter(type, value, shouldScroll = false) {
+            if (type === 'location') {
+                if (value !== 'ALL' && window.dashSelectedLocation === value) {
+                    window.dashSelectedLocation = 'ALL';
+                } else {
+                    window.dashSelectedLocation = value;
+                }
+            } else if (type === 'status') {
+                if (value !== 'ALL' && window.dashSelectedStatus === value) {
+                    window.dashSelectedStatus = 'ALL';
+                } else {
+                    window.dashSelectedStatus = value;
+                }
             }
-            return true;
+            updateDashboardFilterChipsUI();
+            renderDashboardDetailList();
+            if (shouldScroll) {
+                const sec = document.getElementById('dashboard-detail-section');
+                if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        }
+
+        function clearDashboardZoneStatusFilters() {
+            window.dashSelectedLocation = 'ALL';
+            window.dashSelectedStatus = 'ALL';
+            const searchEl = document.getElementById('dashboard-detail-search');
+            if (searchEl) searchEl.value = '';
+            updateDashboardFilterChipsUI();
+            renderDashboardDetailList();
+        }
+
+        function updateDashboardFilterChipsUI() {
+            const loc = window.dashSelectedLocation || 'ALL';
+            const st = window.dashSelectedStatus || 'ALL';
+
+            const locIds = ['ALL', 'Phòng Khách', 'Khu Công Cộng'];
+            locIds.forEach(k => {
+                const chip = document.getElementById(`dash-chip-loc-${k}`);
+                if (!chip) return;
+                if (loc === k) {
+                    chip.className = "px-3 py-1 rounded-full font-bold text-[11px] transition-all cursor-pointer bg-ios-blue text-white shadow-sm";
+                } else {
+                    chip.className = "px-3 py-1 rounded-full font-semibold text-[11px] transition-all cursor-pointer bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300/70 dark:border-slate-700 hover:bg-slate-200/70";
+                }
+            });
+
+            const statusIds = ['ALL', 'Chưa hoàn thành', 'Hoàn thành', 'Sự cố đổi phòng'];
+            const statusIdleClass = {
+                'ALL': 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300/70 dark:border-slate-700',
+                'Chưa hoàn thành': 'bg-slate-100 dark:bg-slate-800 text-ios-red border border-ios-red/30',
+                'Hoàn thành': 'bg-slate-100 dark:bg-slate-800 text-ios-green border border-ios-green/30',
+                'Sự cố đổi phòng': 'bg-slate-100 dark:bg-slate-800 text-ios-purple border border-ios-purple/30'
+            };
+            const statusActiveClass = {
+                'ALL': 'bg-ios-blue text-white shadow-sm',
+                'Chưa hoàn thành': 'bg-ios-red text-white shadow-sm',
+                'Hoàn thành': 'bg-ios-green text-white shadow-sm',
+                'Sự cố đổi phòng': 'bg-ios-purple text-white shadow-sm'
+            };
+
+            statusIds.forEach(k => {
+                const chip = document.getElementById(`dash-chip-st-${k}`);
+                if (!chip) return;
+                chip.className = `px-3 py-1 rounded-full font-bold text-[11px] transition-all cursor-pointer ${st === k ? statusActiveClass[k] : statusIdleClass[k]}`;
+            });
+
+            // Highlight KPI cards
+            const guestCard = document.getElementById('dash-card-loc-guest');
+            const publicCard = document.getElementById('dash-card-loc-public');
+            const rcCard = document.getElementById('dash-card-status-roomchange');
+            if (guestCard) {
+                guestCard.className = `text-left glass-card p-4 rounded-2xl space-y-2 relative transition-all cursor-pointer border-2 ${loc === 'Phòng Khách' ? 'border-ios-blue ring-2 ring-ios-blue/20 bg-ios-blue/5' : 'border-transparent hover:border-ios-blue/50'}`;
+            }
+            if (publicCard) {
+                publicCard.className = `text-left glass-card p-4 rounded-2xl space-y-2 relative transition-all cursor-pointer border-2 ${loc === 'Khu Công Cộng' ? 'border-ios-orange ring-2 ring-ios-orange/20 bg-ios-orange/5' : 'border-transparent hover:border-ios-orange/50'}`;
+            }
+            if (rcCard) {
+                rcCard.className = `text-left glass-card p-4 rounded-2xl space-y-2 relative transition-all cursor-pointer border-2 ${st === 'Sự cố đổi phòng' ? 'border-ios-purple ring-2 ring-ios-purple/20 bg-ios-purple/5' : 'border-transparent hover:border-ios-purple/50'}`;
+            }
+
+            const clearBtn = document.getElementById('dash-clear-filters-btn');
+            if (clearBtn) {
+                if (loc !== 'ALL' || st !== 'ALL') {
+                    clearBtn.classList.remove('hidden');
+                } else {
+                    clearBtn.classList.add('hidden');
+                }
+            }
+        }
+
+        function renderDashboardDetailList() {
+            const activeDate = appState.activeShiftSession?.date || todayDefault;
+            const activeShift = appState.activeShiftSession?.shift || 'Ca Sáng';
+            const filterDate = document.getElementById('filter-date')?.value || activeDate;
+            const filterShift = document.getElementById('filter-shift')?.value || activeShift;
+            const loc = window.dashSelectedLocation || 'ALL';
+            const st = window.dashSelectedStatus || 'ALL';
+            const kw = (document.getElementById('dashboard-detail-search')?.value || '').trim().toLowerCase();
+
+            updateDashboardFilterChipsUI();
+
+            const baseTasks = appState.tasks.filter(t => isTaskVisibleInActiveShift(t, filterDate, filterShift));
+            const filtered = baseTasks.filter(t => {
+                const matchLoc = loc === 'ALL' || t.locationType === loc;
+                const matchSt = st === 'ALL' || t.status === st;
+                const matchKw = !kw ||
+                    (t.locationDetail || '').toLowerCase().includes(kw) ||
+                    (t.description || '').toLowerCase().includes(kw) ||
+                    (t.assignee || '').toLowerCase().includes(kw);
+                return matchLoc && matchSt && matchKw;
+            });
+
+            const titleEl = document.getElementById('dashboard-detail-title');
+            const countEl = document.getElementById('dashboard-detail-count');
+            const tbody = document.getElementById('dashboard-detail-tbody');
+
+            if (titleEl) {
+                const locLabel = loc === 'ALL' ? 'Tất cả khu vực' : loc;
+                const stLabel = st === 'ALL' ? 'Tất cả tình trạng' : st;
+                titleEl.innerHTML = `<i data-lucide="list-filter" class="w-5 h-5"></i> Danh Sách Chi Tiết (${locLabel} • ${stLabel})`;
+            }
+            if (countEl) {
+                countEl.innerText = `${filtered.length} công việc`;
+            }
+            if (!tbody) return;
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-400">Không có công việc nào khớp với khu vực và tình trạng lỗi đã chọn.</td></tr>`;
+                lucide.createIcons();
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(t => {
+                const isDone = t.status === 'Hoàn thành';
+                const badge = isDone
+                    ? 'bg-ios-green/15 text-ios-green'
+                    : (t.status === 'Sự cố đổi phòng' ? 'bg-ios-purple/15 text-ios-purple' : 'bg-ios-red/15 text-ios-red');
+                const isCarryOver = !isDone && ((t.date !== filterDate) || (filterShift !== 'ALL' && t.shift !== filterShift));
+                return `
+                    <tr class="hover:bg-slate-100/60 dark:hover:bg-slate-800/60 ${isDone ? 'bg-ios-green/[0.03]' : ''}">
+                        <td class="p-3 whitespace-nowrap">
+                            <strong>${t.shift}</strong>
+                            <div class="text-[10px] text-slate-400">${t.date}</div>
+                            ${isCarryOver ? `<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-ios-orange/15 text-ios-orange font-bold text-[10px]">Tồn ca trước</span>` : ''}
+                        </td>
+                        <td class="p-3">
+                            <span class="text-[10px] px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 font-semibold">${t.locationType}</span>
+                            <div class="font-bold mt-0.5">${t.locationDetail}</div>
+                        </td>
+                        <td class="p-3 ${isDone ? 'text-slate-600 dark:text-slate-300' : 'font-medium'}">${t.description}</td>
+                        <td class="p-3 font-medium whitespace-nowrap">${t.assignee}</td>
+                        <td class="p-3 whitespace-nowrap">
+                            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${badge}">${isDone ? '✓ Hoàn thành' : t.status}</span>
+                        </td>
+                        <td class="p-3 text-right whitespace-nowrap">
+                            ${!isDone
+                                ? `<button onclick="promptChangeTaskStatus('${t.id}', 'Hoàn thành')" class="px-2.5 py-1 bg-ios-green text-white rounded-lg font-bold text-[11px] cursor-pointer">Hoàn thành</button>`
+                                : `<button onclick="promptChangeTaskStatus('${t.id}', 'Chưa hoàn thành')" class="px-2.5 py-1 bg-slate-200 dark:bg-slate-700 rounded-lg font-semibold text-[11px] cursor-pointer">Mở lại</button>`
+                            }
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+            lucide.createIcons();
         }
 
         // Dashboard
@@ -2051,7 +2291,7 @@
             const filterDate = document.getElementById('filter-date')?.value || activeDate;
             const filterShift = document.getElementById('filter-shift')?.value || activeShift;
 
-            // Công việc phát sinh trong ca hiện tại hoặc công việc còn tồn đọng từ ca trước chuyển sang
+            // Công việc của ca đang chọn (bao gồm cả đã hoàn thành) và lỗi tồn đọng từ ca trước chuyển sang
             const activeDashboardTasks = appState.tasks.filter(t => isTaskVisibleInActiveShift(t, filterDate, filterShift));
 
             const allPendingTasks = appState.tasks.filter(t => t.status !== 'Hoàn thành');
@@ -2071,6 +2311,8 @@
 
             const rate = activeDashboardTasks.length > 0 ? Math.round((completedTasks.length / activeDashboardTasks.length) * 100) : 0;
             document.getElementById('stat-rate').innerText = rate + '%';
+
+            renderDashboardDetailList();
 
             const backlogTbody = document.getElementById('dashboard-backlog-tbody');
             if (allPendingTasks.length === 0) {
@@ -2111,6 +2353,7 @@
 
         function resetDashboardFilters() {
             syncFiltersToActiveShiftSession();
+            clearDashboardZoneStatusFilters();
             renderDashboard();
             renderTasksTable();
         }
@@ -2130,7 +2373,7 @@
             const filterShift = document.getElementById('filter-shift')?.value || getShiftByCurrentTime().shift;
 
             const filtered = appState.tasks.filter(t => {
-                // Ẩn hoàn toàn công việc đã hoàn thành của ca trước, chỉ giữ lại việc của ca đang chọn và việc còn tồn đọng
+                // Hiển thị toàn bộ công việc thuộc ca đang chọn (bao gồm việc đã hoàn thành) và việc tồn đọng từ ca trước
                 if (!isTaskVisibleInActiveShift(t, filterDate, filterShift)) return false;
 
                 const matchSearch = t.locationDetail.toLowerCase().includes(search) || t.description.toLowerCase().includes(search) || t.assignee.toLowerCase().includes(search);
@@ -2153,7 +2396,7 @@
             const loadMoreBar = document.getElementById('tasks-load-more-bar');
 
             if (sorted.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-400">Không có công việc phát sinh hoặc tồn đọng nào trong ${filterShift === 'ALL' ? 'ngày này' : filterShift}.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-400">Không có công việc nào phù hợp trong ${filterShift === 'ALL' ? 'ngày này' : filterShift}.</td></tr>`;
                 if (loadMoreBar) loadMoreBar.innerHTML = '';
                 return;
             }
@@ -2162,7 +2405,7 @@
                 const badge = t.status === 'Hoàn thành' ? 'bg-ios-green/10 text-ios-green' : (t.status === 'Sự cố đổi phòng' ? 'bg-ios-purple/10 text-ios-purple' : 'bg-ios-red/10 text-ios-red');
                 const isCarryOver = t.status !== 'Hoàn thành' && ((t.date !== filterDate) || (filterShift !== 'ALL' && t.shift !== filterShift));
                 return `
-                    <tr class="hover:bg-slate-100/50 dark:hover:bg-slate-800/50">
+                    <tr class="hover:bg-slate-100/50 dark:hover:bg-slate-800/50 ${t.status === 'Hoàn thành' ? 'bg-ios-green/[0.02]' : ''}">
                         <td class="p-3">
                             <strong>${t.shift}</strong>
                             <div class="text-[10px] text-slate-400">${t.date}</div>
@@ -2171,7 +2414,7 @@
                         <td class="p-3"><span class="text-[10px] px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700">${t.locationType}</span><div class="font-bold mt-0.5">${t.locationDetail}</div></td>
                         <td class="p-3">${t.description}</td>
                         <td class="p-3 font-medium">${t.assignee}</td>
-                        <td class="p-3"><span class="px-2.5 py-1 rounded-full text-xs font-bold ${badge}">${t.status}</span></td>
+                        <td class="p-3"><span class="px-2.5 py-1 rounded-full text-xs font-bold ${badge}">${t.status === 'Hoàn thành' ? '✓ Hoàn thành' : t.status}</span></td>
                         <td class="p-3 text-right space-x-1">
                             ${t.status !== 'Hoàn thành' ? `<button onclick="promptChangeTaskStatus('${t.id}', 'Hoàn thành')" class="px-2.5 py-1 bg-ios-green text-white rounded-lg font-bold text-[11px]">Hoàn thành</button>` : `<button onclick="promptChangeTaskStatus('${t.id}', 'Chưa hoàn thành')" class="px-2.5 py-1 bg-slate-200 dark:bg-slate-700 rounded-lg font-bold text-[11px]">Mở lại</button>`}
                             ${isAdmin ? `<button onclick="deleteTask('${t.id}')" class="p-1.5 text-slate-400 hover:text-ios-red" title="Xóa công việc (Chỉ Admin)"><i data-lucide="trash-2" class="w-4 h-4 inline"></i></button>` : ''}
@@ -2505,7 +2748,7 @@
         }
 
         function openEditScheduleModal(schedId) {
-            if (!appState.currentUser || appState.currentUser.role !== 'Admin') {
+            if (appState.currentUser && appState.currentUser.role !== 'Admin') {
                 showToast("Chỉ Admin mới có quyền chỉnh sửa ca làm việc!", "error");
                 return;
             }
