@@ -426,6 +426,10 @@
                             <span>Ghi Chỉ Số Công Tơ</span>
                             <span id="sidebarMeterCount" class="ml-auto text-[11px] px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-300">12</span>
                         </button>
+                        <button onclick="switchPage('staff-dashboard')" id="nav-staff-dashboard" class="nav-btn employee-dashboard-nav hidden w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition-all">
+                            <i data-lucide="chart-no-axes-combined" class="w-5 h-5"></i>
+                            <span>Dashboard Nhân Viên</span>
+                        </button>
                         <button onclick="switchPage('sld')" id="nav-sld" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition-all">
                             <i data-lucide="git-fork" class="w-5 h-5"></i>
                             <span>Sơ Đồ Điện 1 Sợi (SLD)</span>
@@ -1229,6 +1233,56 @@
                 </div>
             </section>
 
+
+            <!-- ==================== PAGE 2A: EMPLOYEE DAILY CONSUMPTION DASHBOARD ==================== -->
+            <section id="page-staff-dashboard" class="page-view space-y-5">
+                <div class="rounded-3xl p-4 sm:p-5 bg-gradient-to-r from-blue-600/15 via-cyan-500/10 to-emerald-500/10 border border-blue-500/20 flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-600 to-cyan-500 text-white flex items-center justify-center shadow-lg"><i data-lucide="chart-no-axes-combined" class="w-5 h-5"></i></div>
+                        <div><h2 class="font-extrabold text-lg">Dashboard theo dõi công tơ</h2><p class="text-xs text-slate-500 dark:text-slate-400">Chỉ số và lượng tiêu thụ điện, nước theo ngày dành cho nhân viên</p></div>
+                    </div>
+                    <label class="flex items-center gap-2 bg-white/80 dark:bg-slate-800 px-3 py-2 rounded-2xl border border-slate-300/60 dark:border-slate-700 text-xs font-semibold">
+                        <i data-lucide="calendar-days" class="w-4 h-4 text-blue-500"></i><span>Ngày xem</span>
+                        <input type="date" id="staffDashboardDate" onchange="renderStaffDashboard()" class="bg-transparent font-bold focus:outline-none">
+                    </label>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="glass-card rounded-3xl p-4"><div class="flex justify-between items-center"><span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Tiêu thụ điện trong ngày</span><span class="w-9 h-9 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center"><i data-lucide="zap" class="w-5 h-5"></i></span></div><div id="staffDailyElectric" class="mt-2 text-2xl font-extrabold text-amber-500">— kWh</div><p id="staffElectricCount" class="text-[11px] text-slate-500 mt-1">0 công tơ có số liệu</p></div>
+                    <div class="glass-card rounded-3xl p-4"><div class="flex justify-between items-center"><span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Tiêu thụ nước trong ngày</span><span class="w-9 h-9 rounded-2xl bg-cyan-500/15 text-cyan-500 flex items-center justify-center"><i data-lucide="droplets" class="w-5 h-5"></i></span></div><div id="staffDailyWater" class="mt-2 text-2xl font-extrabold text-cyan-500">— m³</div><p id="staffWaterCount" class="text-[11px] text-slate-500 mt-1">0 đồng hồ có số liệu</p></div>
+                    <div class="glass-card rounded-3xl p-4"><div class="flex justify-between items-center"><span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Tiến độ ghi chỉ số</span><span class="w-9 h-9 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center"><i data-lucide="clipboard-check" class="w-5 h-5"></i></span></div><div id="staffReadingProgress" class="mt-2 text-2xl font-extrabold text-emerald-500">0 / 0</div><p class="text-[11px] text-slate-500 mt-1">Công tơ có chỉ số mới trong ngày</p></div>
+                </div>
+
+                <div class="glass-panel rounded-3xl p-4 sm:p-5 space-y-4">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div><h3 class="font-bold text-base">Danh sách tiêu thụ cần sao chép</h3><p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Chọn công tơ; mỗi dòng xuất ra gồm mã công tơ và lượng tiêu thụ trong ngày đã chọn.</p></div>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="setStaffMeterSelection(true)" class="px-3 py-2 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-xs font-bold">Chọn tất cả</button>
+                            <button type="button" onclick="setStaffMeterSelection(false)" class="px-3 py-2 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-xs font-bold">Bỏ chọn</button>
+                            <button type="button" onclick="copyStaffConsumption()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow flex items-center gap-1.5"><i data-lucide="copy" class="w-4 h-4"></i>Sao chép</button>
+                        </div>
+                    </div>
+                    <div id="staffMeterSelection" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2"></div>
+                    <div class="rounded-2xl bg-slate-100/70 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-700/60 p-3">
+                        <label for="staffCopyPreview" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">Nội dung sẽ sao chép</label>
+                        <textarea id="staffCopyPreview" readonly rows="5" class="w-full resize-y rounded-xl bg-white/80 dark:bg-slate-800 border border-slate-300/60 dark:border-slate-700 p-3 text-xs font-mono leading-relaxed focus:outline-none" placeholder="Chọn một hoặc nhiều công tơ có số liệu để tạo danh sách"></textarea>
+                    </div>
+                </div>
+
+                <div class="glass-panel rounded-3xl p-4 sm:p-5 space-y-4">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div><div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-cyan-500"></span><h3 class="font-bold text-base">Theo dõi tiêu thụ nước giếng</h3></div><p id="staffWellChartSubtitle" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Chọn đồng hồ nước giếng để xem mức tiêu thụ theo ngày hoặc tuần.</p></div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <label class="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100/80 dark:bg-slate-800 text-xs font-semibold"><span>Đồng hồ</span><select id="staffWellMeterSelect" onchange="renderStaffWellChart()" class="max-w-[220px] bg-transparent font-bold focus:outline-none"></select></label>
+                            <div class="inline-flex p-1 rounded-xl bg-slate-200/80 dark:bg-slate-800/90"><button type="button" id="staffWellDailyBtn" onclick="setStaffWellPeriod('day')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-600 text-white">Theo ngày</button><button type="button" id="staffWellWeeklyBtn" onclick="setStaffWellPeriod('week')" class="px-3 py-1.5 rounded-lg text-xs font-bold">Theo tuần</button></div>
+                        </div>
+                    </div>
+                    <div class="h-72 sm:h-80 relative"><canvas id="staffWellChartCanvas"></canvas></div>
+                    <p id="staffWellChartEmpty" class="hidden text-center text-xs text-slate-500 py-3">Chưa có số đo mực nước của công tơ Water level trong khoảng thời gian được lưu.</p>
+                    <p id="staffWellMeterHint" class="hidden rounded-xl bg-amber-500/10 border border-amber-500/20 p-3 text-xs text-amber-700 dark:text-amber-300">Chưa tìm thấy công tơ Water level. Vui lòng nhờ Admin thêm công tơ đo mực nước với tên hoặc mã “Water level”.</p>
+                </div>
+            </section>
+
             <!-- ==================== PAGE 3: SINGLE-LINE DIAGRAM (SLD) ==================== -->
             <section id="page-sld" class="page-view space-y-4">
                 <div class="glass-panel rounded-3xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
@@ -1538,6 +1592,10 @@
         <button onclick="switchPage('meters')" id="mnav-meters" class="mnav-btn flex flex-col items-center py-1 px-3 rounded-2xl text-slate-500">
             <i data-lucide="gauge" class="w-5 h-5"></i>
             <span class="text-[10px] font-semibold mt-0.5">Công tơ</span>
+        </button>
+        <button onclick="switchPage('staff-dashboard')" id="mnav-staff-dashboard" class="mnav-btn employee-dashboard-nav hidden flex flex-col items-center py-1 px-2 rounded-2xl text-slate-500 dark:text-slate-400">
+            <i data-lucide="chart-no-axes-combined" class="w-5 h-5"></i>
+            <span class="text-[10px] font-semibold mt-0.5">Dashboard</span>
         </button>
         <button onclick="switchPage('sld')" id="mnav-sld" class="mnav-btn flex flex-col items-center py-1 px-3 rounded-2xl text-slate-500">
             <i data-lucide="git-fork" class="w-5 h-5"></i>
@@ -1907,6 +1965,8 @@
 
             const btnWipeToolbar = document.getElementById('btnWipeReportToolbar');
             if (btnWipeToolbar) btnWipeToolbar.classList.toggle('hidden', !isAdmin);
+
+            document.querySelectorAll('.employee-dashboard-nav').forEach(btn => btn.classList.toggle('hidden', isAdmin));
 
             ['cfgTotalRoomsInput', 'cfgElecTariffInput', 'cfgWaterTariffInput', 'occEditPctInput', 'occEditRoomsInput'].forEach(id => {
                 const el = document.getElementById(id);
@@ -2424,16 +2484,158 @@
             applyRolePermissionUI();
         }
 
+        // Employee dashboard: daily meter readings, copyable consumption list, and Water level tracking.
+        let staffWellChartInstance = null;
+        let staffWellPeriod = 'day';
+
+        function isStaffWaterLevelMeter(meter) {
+            return /water\s*[-_ ]?level|mực\s*nước|muc\s*nuoc/i.test(`${meter?.code || ''} ${meter?.name || ''} ${meter?.zone || ''}`);
+        }
+
+        function getStaffDashboardDate() {
+            return document.getElementById('staffDashboardDate')?.value || getPastDateStr(0);
+        }
+
+        function getStaffSelectedMeterIds() {
+            return new Set(Array.from(document.querySelectorAll('.staff-meter-checkbox:checked')).map(el => el.value));
+        }
+
+        window.setStaffMeterSelection = function(checked) {
+            document.querySelectorAll('.staff-meter-checkbox').forEach(el => { el.checked = checked; });
+            updateStaffCopyPreview();
+        };
+
+        function updateStaffCopyPreview() {
+            const dateStr = getStaffDashboardDate();
+            const dayReadings = appState.readings?.[dateStr] || {};
+            const selected = getStaffSelectedMeterIds();
+            const lines = (appState.meters || []).filter(m => selected.has(m.id) && !isNonConsumptionMeter(m) && !isStaffWaterLevelMeter(m) && dayReadings[m.id])
+                .map(m => `${m.code || m.id}: ${Number(dayReadings[m.id].consumption || 0).toLocaleString('vi-VN')} ${m.unit || (m.type === 'water' ? 'm³' : 'kWh')}`);
+            const preview = document.getElementById('staffCopyPreview');
+            if (preview) preview.value = lines.join('\n');
+        }
+
+        window.copyStaffConsumption = async function() {
+            const preview = document.getElementById('staffCopyPreview');
+            const text = preview?.value || '';
+            if (!text) { showToast('Chưa có chỉ số tiêu thụ để sao chép.', 'amber'); return; }
+            try {
+                await navigator.clipboard.writeText(text);
+            } catch (error) {
+                preview.focus(); preview.select();
+                const copied = document.execCommand('copy');
+                preview.setSelectionRange(0, 0);
+                if (!copied) { showToast('Không thể tự sao chép. Hãy chọn nội dung và sao chép thủ công.', 'amber'); return; }
+            }
+            showToast(`Đã sao chép ${text.split('\n').length} dòng tiêu thụ.`, 'emerald');
+        };
+
+        window.renderStaffDashboard = function() {
+            const dateInput = document.getElementById('staffDashboardDate');
+            if (dateInput && !dateInput.value) dateInput.value = getPastDateStr(0);
+            const allMeters = appState.meters || [];
+            const meters = allMeters.filter(m => !isNonConsumptionMeter(m) && !isStaffWaterLevelMeter(m));
+            const waterLevelMeters = allMeters.filter(isStaffWaterLevelMeter);
+            const dayReadings = appState.readings?.[getStaffDashboardDate()] || {};
+            const container = document.getElementById('staffMeterSelection');
+            if (!container) return;
+            const previousSelected = getStaffSelectedMeterIds();
+            container.innerHTML = meters.map(m => {
+                const reading = dayReadings[m.id];
+                const checked = previousSelected.size ? previousSelected.has(m.id) : Boolean(reading);
+                const color = m.type === 'water' ? 'cyan' : 'amber';
+                const unit = m.unit || (m.type === 'water' ? 'm³' : 'kWh');
+                const consumption = reading ? `${Number(reading.consumption || 0).toLocaleString('vi-VN')} ${unit}` : 'Chưa nhập';
+                const currentReading = reading && reading.curr !== undefined ? `${Number(reading.curr).toLocaleString('vi-VN')} ${unit}` : '—';
+                const previousReading = reading && reading.prev !== undefined ? `${Number(reading.prev).toLocaleString('vi-VN')} ${unit}` : '—';
+                return `<label class="flex items-start gap-2.5 p-3 rounded-2xl border border-slate-200/70 dark:border-slate-700/70 bg-white/50 dark:bg-slate-900/30 cursor-pointer hover:border-${color}-400 transition"><input type="checkbox" class="staff-meter-checkbox mt-0.5 accent-blue-600" value="${m.id}" ${checked ? 'checked' : ''} onchange="updateStaffCopyPreviewFromUI()"><span class="min-w-0 flex-1"><span class="block text-xs font-bold truncate">${m.code || m.id}</span><span class="block text-[11px] text-slate-500 dark:text-slate-400 truncate">${m.name || ''}</span><span class="block mt-1 text-[11px] text-slate-500 dark:text-slate-400">Số cũ: ${previousReading} · Số mới: ${currentReading}</span><span class="block text-xs font-extrabold ${m.type === 'water' ? 'text-cyan-500' : 'text-amber-500'}">Tiêu thụ: ${consumption}</span></span></label>`;
+            }).join('') || '<div class="text-xs text-slate-500">Chưa có công tơ tiêu thụ.</div>';
+
+            const electric = meters.filter(m => m.type === 'electric');
+            const water = meters.filter(m => m.type === 'water');
+            const sumFor = list => list.reduce((sum, m) => sum + (Number(dayReadings[m.id]?.consumption) || 0), 0);
+            const enteredElectric = electric.filter(m => dayReadings[m.id]).length;
+            const enteredWater = water.filter(m => dayReadings[m.id]).length;
+            document.getElementById('staffDailyElectric').textContent = `${sumFor(electric).toLocaleString('vi-VN')} kWh`;
+            document.getElementById('staffDailyWater').textContent = `${sumFor(water).toLocaleString('vi-VN')} m³`;
+            document.getElementById('staffElectricCount').textContent = `${enteredElectric}/${electric.length} công tơ có số liệu`;
+            document.getElementById('staffWaterCount').textContent = `${enteredWater}/${water.length} đồng hồ có số liệu (không tính Water level)`;
+            document.getElementById('staffReadingProgress').textContent = `${enteredElectric + enteredWater} / ${meters.length}`;
+
+            const wellSelect = document.getElementById('staffWellMeterSelect');
+            if (wellSelect) {
+                const oldValue = wellSelect.value;
+                wellSelect.innerHTML = `<option value="">— Chọn công tơ Water level —</option>` + waterLevelMeters.map(m => `<option value="${m.id}">${m.code || m.id} — ${m.name || 'Water level'}</option>`).join('');
+                const preferred = oldValue && waterLevelMeters.some(m => m.id === oldValue) ? oldValue : (waterLevelMeters[0]?.id || '');
+                wellSelect.value = preferred;
+                document.getElementById('staffWellMeterHint')?.classList.toggle('hidden', waterLevelMeters.length > 0);
+                document.getElementById('staffWellChartSubtitle').textContent = waterLevelMeters.length ? `Đang theo dõi mực nước: ${waterLevelMeters.find(m => m.id === wellSelect.value)?.name || 'Water level'}; biểu đồ tuần hiển thị mức trung bình.` : 'Chưa tìm thấy công tơ Water level. Vui lòng nhờ Admin thêm công tơ đo mực nước.';
+            }
+            updateStaffCopyPreview();
+            renderStaffWellChart();
+            if (window.lucide) window.lucide.createIcons();
+        };
+
+        window.updateStaffCopyPreviewFromUI = updateStaffCopyPreview;
+
+        window.setStaffWellPeriod = function(period) {
+            staffWellPeriod = period === 'week' ? 'week' : 'day';
+            document.getElementById('staffWellDailyBtn')?.classList.toggle('bg-cyan-600', staffWellPeriod === 'day');
+            document.getElementById('staffWellDailyBtn')?.classList.toggle('text-white', staffWellPeriod === 'day');
+            document.getElementById('staffWellWeeklyBtn')?.classList.toggle('bg-cyan-600', staffWellPeriod === 'week');
+            document.getElementById('staffWellWeeklyBtn')?.classList.toggle('text-white', staffWellPeriod === 'week');
+            renderStaffWellChart();
+        };
+
+        window.renderStaffWellChart = function() {
+            const canvas = document.getElementById('staffWellChartCanvas');
+            if (!canvas || typeof Chart === 'undefined') return;
+            if (staffWellChartInstance) { staffWellChartInstance.destroy(); staffWellChartInstance = null; }
+            const meter = (appState.meters || []).find(m => m.id === document.getElementById('staffWellMeterSelect')?.value && isStaffWaterLevelMeter(m));
+            const allDates = Object.keys(appState.readings || {}).filter(d => meter && appState.readings[d]?.[meter.id] && appState.readings[d][meter.id].curr !== undefined && Number.isFinite(Number(appState.readings[d][meter.id].curr))).sort();
+            const dailyPoints = allDates.slice(-56).map(date => ({ date, value: Number(appState.readings[date][meter.id].curr) }));
+            let labels, values;
+            if (staffWellPeriod === 'week') {
+                const byWeek = new Map();
+                dailyPoints.forEach(point => {
+                    const d = new Date(`${point.date}T00:00:00`);
+                    const day = (d.getDay() + 6) % 7;
+                    d.setDate(d.getDate() - day);
+                    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                    const bucket = byWeek.get(key) || { total: 0, count: 0 };
+                    bucket.total += point.value;
+                    bucket.count += 1;
+                    byWeek.set(key, bucket);
+                });
+                const weeks = Array.from(byWeek.entries()).slice(-8);
+                labels = weeks.map(([start]) => `Tuần từ ${new Date(`${start}T00:00:00`).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}`);
+                values = weeks.map(([, bucket]) => bucket.total / bucket.count);
+            } else {
+                labels = dailyPoints.slice(-30).map(p => new Date(`${p.date}T00:00:00`).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }));
+                values = dailyPoints.slice(-30).map(p => p.value);
+            }
+            document.getElementById('staffWellChartEmpty')?.classList.toggle('hidden', values.length > 0);
+            const ctx = canvas.getContext('2d');
+            const unit = meter?.unit || 'm';
+            staffWellChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: { labels, datasets: [{ label: `${meter?.code || 'Water level'} — ${staffWellPeriod === 'week' ? 'mực nước trung bình/tuần' : 'mực nước theo ngày'}`, data: values, borderColor: '#06b6d4', backgroundColor: 'rgba(6,182,212,.16)', pointBackgroundColor: '#0891b2', pointRadius: 4, borderWidth: 2.5, tension: .32, fill: true }] },
+                options: { responsive: true, maintainAspectRatio: false, interaction: { intersect: false, mode: 'index' }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => `${Number(ctx.parsed.y).toLocaleString('vi-VN')} ${unit}` } } }, scales: { y: { beginAtZero: false, title: { display: true, text: `Mực nước (${unit})${staffWellPeriod === 'week' ? ' — trung bình tuần' : ''}` }, grid: { color: 'rgba(148,163,184,.14)' } }, x: { grid: { display: false } } } }
+            });
+        };
+
         // Navigation
         const pageTitles = {
             dashboard: "Dashboard Tổng Quan Điện & Nước",
             meters: "Ghi Chỉ Số Công Tơ Điện & Nước Hằng Ngày",
+            'staff-dashboard': "Dashboard Theo Dõi Công Tơ Nhân Viên",
             sld: "Sơ Đồ Điện Một Sợi (Single-Line Diagram)",
             equipment: "Quản Lý Thiết Bị, Danh Mục & Timer",
             accounts: "Quản Lý Tài Khoản & Phân Quyền"
         };
 
         window.switchPage = function(pageId) {
+            if (pageId === 'staff-dashboard' && currentUser?.role === 'admin') pageId = 'dashboard';
             document.querySelectorAll('.page-view').forEach(sec => sec.classList.remove('active'));
             const target = document.getElementById(`page-${pageId}`);
             if (target) requestAnimationFrame(() => target.classList.add('active'));
@@ -2451,9 +2653,11 @@
             });
             const activeMob = document.getElementById(`mnav-${pageId}`);
             if (activeMob) activeMob.className = "mnav-btn flex flex-col items-center py-1 px-3 rounded-2xl text-blue-600 dark:text-blue-400 font-bold scale-105 transition";
+            document.querySelectorAll('.employee-dashboard-nav').forEach(btn => btn.classList.toggle('hidden', currentUser?.role === 'admin'));
 
             if (pageId === 'dashboard') updateDashboardCharts();
             if (pageId === 'meters') renderMeterTables();
+            if (pageId === 'staff-dashboard') renderStaffDashboard();
             if (pageId === 'sld') renderSldDiagram();
             if (pageId === 'equipment') { renderEquipmentList(); renderCustomCategories(); renderTimersAndLogs(); }
             if (pageId === 'accounts') renderUsersTable();
