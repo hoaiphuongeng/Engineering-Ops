@@ -1271,14 +1271,13 @@
 
                 <div class="glass-panel rounded-3xl p-4 sm:p-5 space-y-4">
                     <div class="flex flex-wrap items-start justify-between gap-3">
-                        <div><div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-cyan-500"></span><h3 class="font-bold text-base">Theo dõi tiêu thụ nước giếng</h3></div><p id="staffWellChartSubtitle" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Chọn đồng hồ nước giếng để xem mức tiêu thụ theo ngày hoặc tuần.</p></div>
+                        <div><div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-cyan-500"></span><h3 class="font-bold text-base">Theo dõi mực nước giếng (m)</h3></div><p id="staffWellChartSubtitle" class="text-xs text-slate-500 dark:text-slate-400 mt-1">So sánh mực nước của 3 giếng trên cùng biểu đồ; mỗi đường là một giếng.</p></div>
                         <div class="flex flex-wrap items-center gap-2">
-                            <label class="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100/80 dark:bg-slate-800 text-xs font-semibold"><span>Đồng hồ</span><select id="staffWellMeterSelect" onchange="renderStaffWellChart()" class="max-w-[220px] bg-transparent font-bold focus:outline-none"></select></label>
                             <div class="inline-flex p-1 rounded-xl bg-slate-200/80 dark:bg-slate-800/90"><button type="button" id="staffWellDailyBtn" onclick="setStaffWellPeriod('day')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-600 text-white">Theo ngày</button><button type="button" id="staffWellWeeklyBtn" onclick="setStaffWellPeriod('week')" class="px-3 py-1.5 rounded-lg text-xs font-bold">Theo tuần</button></div>
                         </div>
                     </div>
                     <div class="h-72 sm:h-80 relative"><canvas id="staffWellChartCanvas"></canvas></div>
-                    <p id="staffWellChartEmpty" class="hidden text-center text-xs text-slate-500 py-3">Chưa có số đo mực nước của công tơ Water level trong khoảng thời gian được lưu.</p>
+                    <p id="staffWellChartEmpty" class="hidden text-center text-xs text-slate-500 py-3">Chưa có số đo mực nước của các công tơ Water level trong khoảng thời gian được lưu.</p>
                     <p id="staffWellMeterHint" class="hidden rounded-xl bg-amber-500/10 border border-amber-500/20 p-3 text-xs text-amber-700 dark:text-amber-300">Chưa tìm thấy công tơ Water level. Vui lòng nhờ Admin thêm công tơ đo mực nước với tên hoặc mã “Water level”.</p>
                 </div>
             </section>
@@ -2489,7 +2488,9 @@
         let staffWellPeriod = 'day';
 
         function isStaffWaterLevelMeter(meter) {
-            return /water\s*[-_ ]?level|mực\s*nước|muc\s*nuoc/i.test(`${meter?.code || ''} ${meter?.name || ''} ${meter?.zone || ''}`);
+            const label = `${meter?.code || ''} ${meter?.name || ''} ${meter?.zone || ''}`;
+            const normalized = label.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+            return /water\s*[-_ ]?level|muc\s*nuoc/i.test(normalized);
         }
 
         function getStaffDashboardDate() {
@@ -2562,15 +2563,10 @@
             document.getElementById('staffWaterCount').textContent = `${enteredWater}/${water.length} đồng hồ có số liệu (không tính Water level)`;
             document.getElementById('staffReadingProgress').textContent = `${enteredElectric + enteredWater} / ${meters.length}`;
 
-            const wellSelect = document.getElementById('staffWellMeterSelect');
-            if (wellSelect) {
-                const oldValue = wellSelect.value;
-                wellSelect.innerHTML = `<option value="">— Chọn công tơ Water level —</option>` + waterLevelMeters.map(m => `<option value="${m.id}">${m.code || m.id} — ${m.name || 'Water level'}</option>`).join('');
-                const preferred = oldValue && waterLevelMeters.some(m => m.id === oldValue) ? oldValue : (waterLevelMeters[0]?.id || '');
-                wellSelect.value = preferred;
-                document.getElementById('staffWellMeterHint')?.classList.toggle('hidden', waterLevelMeters.length > 0);
-                document.getElementById('staffWellChartSubtitle').textContent = waterLevelMeters.length ? `Đang theo dõi mực nước: ${waterLevelMeters.find(m => m.id === wellSelect.value)?.name || 'Water level'}; biểu đồ tuần hiển thị mức trung bình.` : 'Chưa tìm thấy công tơ Water level. Vui lòng nhờ Admin thêm công tơ đo mực nước.';
-            }
+            document.getElementById('staffWellMeterHint')?.classList.toggle('hidden', waterLevelMeters.length > 0);
+            document.getElementById('staffWellChartSubtitle').textContent = waterLevelMeters.length
+                ? `Đang so sánh ${waterLevelMeters.length} công tơ mực nước trên cùng biểu đồ; số đo và trục Y dùng mét (m).`
+                : 'Chưa tìm thấy công tơ Water level. Vui lòng nhờ Admin thêm/đặt tên các công tơ đo mực nước giếng.';
             updateStaffCopyPreview();
             renderStaffWellChart();
             if (window.lucide) window.lucide.createIcons();
@@ -2591,36 +2587,69 @@
             const canvas = document.getElementById('staffWellChartCanvas');
             if (!canvas || typeof Chart === 'undefined') return;
             if (staffWellChartInstance) { staffWellChartInstance.destroy(); staffWellChartInstance = null; }
-            const meter = (appState.meters || []).find(m => m.id === document.getElementById('staffWellMeterSelect')?.value && isStaffWaterLevelMeter(m));
-            const allDates = Object.keys(appState.readings || {}).filter(d => meter && appState.readings[d]?.[meter.id] && appState.readings[d][meter.id].curr !== undefined && Number.isFinite(Number(appState.readings[d][meter.id].curr))).sort();
-            const dailyPoints = allDates.slice(-56).map(date => ({ date, value: Number(appState.readings[date][meter.id].curr) }));
-            let labels, values;
+            const meters = (appState.meters || []).filter(isStaffWaterLevelMeter);
+            const readings = appState.readings || {};
+            const allDates = Object.keys(readings).filter(date => meters.some(m => {
+                const value = readings[date]?.[m.id]?.curr;
+                return value !== undefined && value !== null && Number.isFinite(Number(value));
+            })).sort();
+            const colors = ['#06b6d4', '#8b5cf6', '#f59e0b', '#22c55e', '#ef4444', '#3b82f6'];
+            let labels = [];
+            let datasets = [];
+
             if (staffWellPeriod === 'week') {
-                const byWeek = new Map();
-                dailyPoints.forEach(point => {
-                    const d = new Date(`${point.date}T00:00:00`);
-                    const day = (d.getDay() + 6) % 7;
-                    d.setDate(d.getDate() - day);
-                    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                    const bucket = byWeek.get(key) || { total: 0, count: 0 };
-                    bucket.total += point.value;
-                    bucket.count += 1;
-                    byWeek.set(key, bucket);
+                const weekKeys = [...new Set(allDates.map(date => {
+                    const d = new Date(`${date}T00:00:00`);
+                    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+                    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                }))].slice(-8);
+                labels = weekKeys.map(start => `Tuần từ ${new Date(`${start}T00:00:00`).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}`);
+                datasets = meters.map((meter, index) => {
+                    const weekly = new Map();
+                    allDates.forEach(date => {
+                        const raw = readings[date]?.[meter.id]?.curr;
+                        if (raw === undefined || raw === null || !Number.isFinite(Number(raw))) return;
+                        const d = new Date(`${date}T00:00:00`);
+                        d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+                        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                        const bucket = weekly.get(key) || { total: 0, count: 0 };
+                        bucket.total += Number(raw);
+                        bucket.count += 1;
+                        weekly.set(key, bucket);
+                    });
+                    const color = colors[index % colors.length];
+                    return { label: meter.name || meter.code || `Giếng ${index + 1}`, data: weekKeys.map(key => weekly.has(key) ? weekly.get(key).total / weekly.get(key).count : null), borderColor: color, backgroundColor: color, pointBackgroundColor: color, pointRadius: 3.5, borderWidth: 2.5, tension: .3, spanGaps: false, fill: false };
                 });
-                const weeks = Array.from(byWeek.entries()).slice(-8);
-                labels = weeks.map(([start]) => `Tuần từ ${new Date(`${start}T00:00:00`).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}`);
-                values = weeks.map(([, bucket]) => bucket.total / bucket.count);
             } else {
-                labels = dailyPoints.slice(-30).map(p => new Date(`${p.date}T00:00:00`).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }));
-                values = dailyPoints.slice(-30).map(p => p.value);
+                const dateKeys = allDates.slice(-30);
+                labels = dateKeys.map(date => new Date(`${date}T00:00:00`).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }));
+                datasets = meters.map((meter, index) => {
+                    const color = colors[index % colors.length];
+                    return { label: meter.name || meter.code || `Giếng ${index + 1}`, data: dateKeys.map(date => {
+                        const raw = readings[date]?.[meter.id]?.curr;
+                        return raw === undefined || raw === null || !Number.isFinite(Number(raw)) ? null : Number(raw);
+                    }), borderColor: color, backgroundColor: color, pointBackgroundColor: color, pointRadius: 3.5, borderWidth: 2.5, tension: .3, spanGaps: false, fill: false };
+                });
             }
-            document.getElementById('staffWellChartEmpty')?.classList.toggle('hidden', values.length > 0);
-            const ctx = canvas.getContext('2d');
-            const unit = meter?.unit || 'm';
-            staffWellChartInstance = new Chart(ctx, {
+
+            const hasAnyReading = datasets.some(ds => ds.data.some(value => value !== null));
+            document.getElementById('staffWellChartEmpty')?.classList.toggle('hidden', hasAnyReading);
+            staffWellChartInstance = new Chart(canvas.getContext('2d'), {
                 type: 'line',
-                data: { labels, datasets: [{ label: `${meter?.code || 'Water level'} — ${staffWellPeriod === 'week' ? 'mực nước trung bình/tuần' : 'mực nước theo ngày'}`, data: values, borderColor: '#06b6d4', backgroundColor: 'rgba(6,182,212,.16)', pointBackgroundColor: '#0891b2', pointRadius: 4, borderWidth: 2.5, tension: .32, fill: true }] },
-                options: { responsive: true, maintainAspectRatio: false, interaction: { intersect: false, mode: 'index' }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => `${Number(ctx.parsed.y).toLocaleString('vi-VN')} ${unit}` } } }, scales: { y: { beginAtZero: false, title: { display: true, text: `Mực nước (${unit})${staffWellPeriod === 'week' ? ' — trung bình tuần' : ''}` }, grid: { color: 'rgba(148,163,184,.14)' } }, x: { grid: { display: false } } } }
+                data: { labels, datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: {
+                        legend: { display: datasets.length > 0, position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, padding: 16 } },
+                        tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${Number(ctx.parsed.y).toLocaleString('vi-VN')} m` } }
+                    },
+                    scales: {
+                        y: { beginAtZero: false, title: { display: true, text: `Mực nước (m)${staffWellPeriod === 'week' ? ' — trung bình tuần' : ''}` }, grid: { color: 'rgba(148,163,184,.14)' } },
+                        x: { grid: { display: false } }
+                    }
+                }
             });
         };
 
