@@ -26,7 +26,7 @@
     });
   }
   const POWER_SESSION_KEY = 'RESORT_UTILITY_SESSION_V5';
-  const POWER_USER_ALLOWED_PAGES = ['meters', 'equipment'];
+  const POWER_USER_ALLOWED_PAGES = ['meters', 'staff-dashboard', 'equipment'];
 
   // Ưu tiên nhân viên có chức danh chứa "Duty" khi tự động chọn người thực hiện công việc
   function hasDutyTitle(member) {
@@ -915,11 +915,12 @@
     const allTabs = [
       { key: 'dashboard', label: 'Tổng quan', adminOnly: true, icon: svgIcon('<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>') },
       { key: 'meters', label: 'Chỉ số công tơ', adminOnly: false, icon: svgIcon('<path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>') },
+      { key: 'staff-dashboard', label: 'Dashboard nhân viên', adminOnly: false, employeeOnly: true, icon: svgIcon('<path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/>') },
       { key: 'sld', label: 'Sơ đồ 1 sợi', adminOnly: true, icon: svgIcon('<circle cx="12" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9v1a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V9"/><path d="M12 12v3"/>') },
       { key: 'equipment', label: 'Thiết bị', adminOnly: false, icon: svgIcon('<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/>') },
       { key: 'accounts', label: 'Tài khoản', adminOnly: true, icon: svgIcon('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>') }
     ];
-    const tabs = isAdmin ? allTabs : allTabs.filter(t => !t.adminOnly);
+    const tabs = isAdmin ? allTabs.filter(t => !t.employeeOnly) : allTabs.filter(t => !t.adminOnly);
 
     let wrap = document.getElementById('unified-stock-topbar-wrap');
     if (!wrap) {
