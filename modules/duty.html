@@ -742,20 +742,13 @@
                             </h3>
                         </div>
                         <div class="p-4 rounded-2xl bg-slate-100/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800/60 space-y-3">
-                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
                                 <div>
                                     <label class="block font-bold text-slate-500 uppercase mb-1 text-[10px]">Ca Trực</label>
                                     <select id="quick-inline-shift" class="w-full p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700">
                                         <option value="Ca Sáng">Ca Sáng</option>
                                         <option value="Ca Chiều">Ca Chiều</option>
                                         <option value="Ca Đêm">Ca Đêm</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label class="block font-bold text-slate-500 uppercase mb-1 text-[10px]">Loại Khu Vực</label>
-                                    <select id="quick-inline-loc-type" class="w-full p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700">
-                                        <option value="Phòng Khách">Phòng Khách</option>
-                                        <option value="Khu Công Cộng">Khu Công Cộng</option>
                                     </select>
                                 </div>
                                 <div>
@@ -1177,6 +1170,7 @@
                 <button onclick="closeModal('modal-task')" class="p-1.5 rounded-full hover:bg-slate-200 dark:hover:bg-slate-800"><i data-lucide="x" class="w-5 h-5"></i></button>
             </div>
             <form id="form-task" onsubmit="handleTaskFormSubmit(event)" class="space-y-4 text-xs">
+                <input type="hidden" id="task-edit-id">
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block font-bold text-slate-500 uppercase mb-1">Loại Vị Trí *</label>
@@ -1197,7 +1191,11 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block font-bold text-slate-500 uppercase mb-1">Ngày Thực Hiện *</label>
+                        <input type="date" id="task-date" required onchange="updateAssigneeDropdown()" class="w-full p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700">
+                    </div>
                     <div>
                         <label class="block font-bold text-slate-500 uppercase mb-1">Ca Trực *</label>
                         <select id="task-shift" onchange="updateAssigneeDropdown()" class="w-full p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700">
@@ -1237,7 +1235,7 @@
 
                 <div class="flex justify-end space-x-2 pt-3 border-t border-slate-200/50 dark:border-slate-800/50">
                     <button type="button" onclick="closeModal('modal-task')" class="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 font-semibold">Hủy</button>
-                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-ios-blue text-white font-bold">Lưu Công Việc</button>
+                    <button type="submit" id="task-submit-button" class="px-5 py-2.5 rounded-xl bg-ios-blue text-white font-bold">Lưu Công Việc</button>
                 </div>
             </form>
         </div>
@@ -2273,6 +2271,7 @@
                             <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${badge}">${isDone ? '✓ Hoàn thành' : t.status}</span>
                         </td>
                         <td class="p-3 text-right whitespace-nowrap">
+                            <button onclick="openEditTaskModal('${t.id}')" class="px-2.5 py-1 bg-ios-blue/10 text-ios-blue rounded-lg font-bold text-[11px] mr-1">Chỉnh sửa</button>
                             ${!isDone
                                 ? `<button onclick="promptChangeTaskStatus('${t.id}', 'Hoàn thành')" class="px-2.5 py-1 bg-ios-green text-white rounded-lg font-bold text-[11px] cursor-pointer">Hoàn thành</button>`
                                 : `<button onclick="promptChangeTaskStatus('${t.id}', 'Chưa hoàn thành')" class="px-2.5 py-1 bg-slate-200 dark:bg-slate-700 rounded-lg font-semibold text-[11px] cursor-pointer">Mở lại</button>`
@@ -2330,6 +2329,7 @@
                         <td class="p-3">${t.description}</td>
                         <td class="p-3 font-medium">${t.assignee}</td>
                         <td class="p-3 text-right">
+                            <button onclick="openEditTaskModal('${t.id}')" class="px-2.5 py-1 bg-ios-blue/10 text-ios-blue rounded-lg font-bold text-[11px] mr-1">Chỉnh sửa</button>
                             <button onclick="promptChangeTaskStatus('${t.id}', 'Hoàn thành')" class="px-2.5 py-1 bg-ios-green text-white rounded-lg font-bold text-[11px]">Xác nhận xong</button>
                         </td>
                     </tr>
@@ -2416,6 +2416,7 @@
                         <td class="p-3 font-medium">${t.assignee}</td>
                         <td class="p-3"><span class="px-2.5 py-1 rounded-full text-xs font-bold ${badge}">${t.status === 'Hoàn thành' ? '✓ Hoàn thành' : t.status}</span></td>
                         <td class="p-3 text-right space-x-1">
+                            <button onclick="openEditTaskModal('${t.id}')" class="px-2.5 py-1 bg-ios-blue/10 text-ios-blue rounded-lg font-bold text-[11px]">Chỉnh sửa</button>
                             ${t.status !== 'Hoàn thành' ? `<button onclick="promptChangeTaskStatus('${t.id}', 'Hoàn thành')" class="px-2.5 py-1 bg-ios-green text-white rounded-lg font-bold text-[11px]">Hoàn thành</button>` : `<button onclick="promptChangeTaskStatus('${t.id}', 'Chưa hoàn thành')" class="px-2.5 py-1 bg-slate-200 dark:bg-slate-700 rounded-lg font-bold text-[11px]">Mở lại</button>`}
                             ${isAdmin ? `<button onclick="deleteTask('${t.id}')" class="p-1.5 text-slate-400 hover:text-ios-red" title="Xóa công việc (Chỉ Admin)"><i data-lucide="trash-2" class="w-4 h-4 inline"></i></button>` : ''}
                         </td>
@@ -2437,57 +2438,115 @@
             }
         }
 
-        function updateAssigneeDropdown() {
+        function updateAssigneeDropdown(selectedAssignee = '') {
             const shift = document.getElementById('task-shift').value;
-            const date = document.getElementById('filter-date')?.value || todayDefault;
+            const date = document.getElementById('task-date')?.value || document.getElementById('filter-date')?.value || todayDefault;
             const scheduled = appState.schedule.filter(s => s.shift === shift && s.date === date);
             const names = scheduled.length > 0 ? scheduled.map(s => s.staffName) : appState.users.map(u => u.name);
-            document.getElementById('task-assignee').innerHTML = names.map(n => `<option value="${n}">${n}</option>`).join('');
+            if (selectedAssignee && !names.includes(selectedAssignee)) names.push(selectedAssignee);
+            const dropdown = document.getElementById('task-assignee');
+            dropdown.innerHTML = names.map(n => `<option value="${n}">${n}</option>`).join('');
+            if (selectedAssignee) dropdown.value = selectedAssignee;
         }
 
         function openAddTaskModal() {
             document.getElementById('form-task').reset();
+            document.getElementById('task-edit-id').value = '';
+            document.getElementById('task-modal-title').innerHTML = '<i data-lucide="plus-circle" class="w-5 h-5 text-ios-blue"></i> Thêm Công Việc Kỹ Thuật';
+            document.getElementById('task-submit-button').innerText = 'Lưu Công Việc';
             const activeShift = appState.activeShiftSession?.shift || 'Ca Sáng';
             const shiftSelect = document.getElementById('task-shift');
             if (shiftSelect) shiftSelect.value = activeShift;
+            document.getElementById('task-date').value = document.getElementById('filter-date')?.value || todayDefault;
             toggleLocationFields();
             updateAssigneeDropdown();
+            lucide.createIcons();
+            openModal('modal-task');
+        }
+
+        function openEditTaskModal(taskId) {
+            const task = appState.tasks.find(t => t.id === taskId);
+            if (!task) {
+                showToast('Không tìm thấy công việc cần chỉnh sửa.', 'error');
+                return;
+            }
+
+            document.getElementById('form-task').reset();
+            document.getElementById('task-edit-id').value = task.id;
+            document.getElementById('task-modal-title').innerHTML = '<i data-lucide="pencil" class="w-5 h-5 text-ios-blue"></i> Chỉnh Sửa Công Việc';
+            document.getElementById('task-submit-button').innerText = 'Lưu Cập Nhật';
+            document.getElementById('task-location-type').value = task.locationType || 'Khu Công Cộng';
+            const detail = task.locationDetail || '';
+            if (document.getElementById('task-location-type').value === 'Phòng Khách') {
+                document.getElementById('task-room-number').value = detail.replace(/^phòng\s*/i, '');
+            } else {
+                document.getElementById('task-area-name').value = detail;
+            }
+            document.getElementById('task-date').value = task.date || todayDefault;
+            document.getElementById('task-shift').value = task.shift || 'Ca Sáng';
+            document.getElementById('task-description').value = task.description || '';
+            document.getElementById('task-status').value = task.status || 'Chưa hoàn thành';
+            document.getElementById('task-priority').value = task.priority || 'Bình thường';
+            toggleLocationFields();
+            updateAssigneeDropdown(task.assignee || '');
+            lucide.createIcons();
             openModal('modal-task');
         }
 
         function toggleLocationFields() {
             const isRoom = document.getElementById('task-location-type').value === 'Phòng Khách';
+            const roomInput = document.getElementById('task-room-number');
+            const areaInput = document.getElementById('task-area-name');
             document.getElementById('container-room-no').classList.toggle('hidden', !isRoom);
             document.getElementById('container-area-name').classList.toggle('hidden', isRoom);
+            roomInput.required = isRoom;
+            areaInput.required = !isRoom;
         }
 
         function handleTaskFormSubmit(e) {
             e.preventDefault();
             const locationType = document.getElementById('task-location-type').value;
-            const rawDetail = locationType === 'Phòng Khách' ? document.getElementById('task-room-number').value : document.getElementById('task-area-name').value;
-            const newTask = {
-                id: "TSK-" + Date.now(),
-                date: document.getElementById('filter-date')?.value || todayDefault,
+            const rawDetail = (locationType === 'Phòng Khách' ? document.getElementById('task-room-number').value : document.getElementById('task-area-name').value).trim();
+            const description = document.getElementById('task-description').value.trim();
+            const date = document.getElementById('task-date').value || document.getElementById('filter-date')?.value || todayDefault;
+            if (!rawDetail || !description || !date) {
+                showToast('Vui lòng nhập đầy đủ vị trí, nội dung và ngày thực hiện.', 'error');
+                return;
+            }
+
+            const taskData = {
+                date,
                 shift: document.getElementById('task-shift').value,
                 locationType,
                 locationDetail: locationType === 'Phòng Khách' && !rawDetail.toLowerCase().includes('phòng') ? `Phòng ${rawDetail}` : rawDetail,
-                description: document.getElementById('task-description').value,
+                description,
                 assignee: document.getElementById('task-assignee').value,
                 status: document.getElementById('task-status').value,
                 priority: document.getElementById('task-priority').value
             };
-            appState.tasks.unshift(newTask);
+            const editId = document.getElementById('task-edit-id').value;
+            if (editId) {
+                const task = appState.tasks.find(t => t.id === editId);
+                if (!task) {
+                    showToast('Không tìm thấy công việc cần cập nhật.', 'error');
+                    return;
+                }
+                Object.assign(task, taskData);
+            } else {
+                appState.tasks.unshift({ id: 'TSK-' + Date.now(), ...taskData });
+            }
+
             closeModal('modal-task');
             saveState();
-            showToast("Đã lưu công việc mới!");
+            showToast(editId ? 'Đã cập nhật thông tin công việc!' : 'Đã lưu công việc mới!');
         }
 
         function submitInlineQuickTask() {
             const shift = document.getElementById('quick-inline-shift').value;
-            const locationType = document.getElementById('quick-inline-loc-type').value;
             const detail = document.getElementById('quick-inline-loc-detail').value.trim();
             const desc = document.getElementById('quick-inline-desc').value.trim();
             const status = document.getElementById('quick-inline-status').value;
+            const locationType = /\d/.test(desc) ? 'Phòng Khách' : 'Khu Công Cộng';
 
             if (!detail || !desc) {
                 showToast("Vui lòng nhập Vị trí và Nội dung công việc!", "error");
@@ -3598,6 +3657,9 @@
                             <div class="text-[11px] text-slate-400">Người thực hiện: <strong class="text-slate-600 dark:text-slate-300">${t.assignee}</strong></div>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
+                            <button onclick="closeModal('modal-quick-search'); openEditTaskModal('${t.id}');" class="px-2.5 py-1.5 bg-ios-blue/10 text-ios-blue rounded-xl font-bold text-[11px]">
+                                Chỉnh sửa
+                            </button>
                             ${t.status !== 'Hoàn thành' ? `
                                 <button onclick="closeModal('modal-quick-search'); promptChangeTaskStatus('${t.id}', 'Hoàn thành');" class="px-3 py-1.5 bg-ios-green text-white rounded-xl font-bold text-[11px] shadow-sm hover:bg-ios-green/90">
                                     Xác nhận xong
