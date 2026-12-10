@@ -40,6 +40,8 @@
     <script src="https://unpkg.com/lucide@latest"></script>
     <!-- SheetJS for Excel export/import -->
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- Tesseract OCR for client-side task extraction from photos -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
     <!-- Firebase Realtime Cloud SDK (Connected to dutylogbook-2df88) -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -733,6 +735,65 @@
                         </table>
                     </div>
                     <div id="tasks-load-more-bar" class="flex items-center justify-between pt-2 text-xs text-slate-500"></div>
+
+                    <!-- AI/OCR Quick Task Entry from Images -->
+                    <div class="pt-6 border-t border-slate-200/50 dark:border-slate-800/50 space-y-3">
+                        <div>
+                            <h3 class="font-bold text-sm text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                                <i data-lucide="scan-text" class="w-4 h-4 text-ios-purple"></i> AI Nhập Nhanh Công Việc Từ Ảnh
+                            </h3>
+                            <p class="text-[11px] text-slate-500 mt-1">Quét hoặc chọn nhiều ảnh để nhận diện chữ. Chỉ lưu vào phiên ca đang hoạt động; dòng không xác định được ca sẽ cần bạn xác nhận trong bảng xem trước.</p>
+                        </div>
+                        <div class="p-4 rounded-2xl bg-ios-purple/5 dark:bg-ios-purple/10 border border-ios-purple/20 space-y-3">
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <div class="text-xs">
+                                    <span class="font-bold text-slate-500">Phiên nhận công việc:</span>
+                                    <span id="ai-task-scan-scope" class="ml-1 px-2 py-1 rounded-lg bg-white dark:bg-slate-800 text-ios-purple font-bold">Đang xác định ca...</span>
+                                </div>
+                                <div class="flex flex-wrap gap-2">
+                                    <button type="button" onclick="document.getElementById('ai-task-camera-input').click()" class="px-3.5 py-2 bg-ios-purple hover:bg-ios-purple/90 text-white rounded-xl text-xs font-bold shadow-sm flex items-center gap-1.5">
+                                        <i data-lucide="camera" class="w-4 h-4"></i> Chụp / Quét ảnh
+                                    </button>
+                                    <button type="button" onclick="document.getElementById('ai-task-multiple-input').click()" class="px-3.5 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:border-ios-purple text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold flex items-center gap-1.5">
+                                        <i data-lucide="images" class="w-4 h-4"></i> Tải nhiều ảnh
+                                    </button>
+                                    <input id="ai-task-camera-input" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleAITaskImageSelection(event)">
+                                    <input id="ai-task-multiple-input" type="file" accept="image/*" multiple class="hidden" onchange="handleAITaskImageSelection(event)">
+                                </div>
+                            </div>
+                            <p class="text-[10px] text-slate-400">Ảnh được OCR ngay trong trình duyệt; ảnh không được gửi lên Firebase. Hãy xác nhận các dòng được chọn là việc phát sinh đúng ca trước khi lưu.</p>
+                            <div id="ai-task-scan-progress" class="hidden space-y-1.5" aria-live="polite">
+                                <div class="flex justify-between text-[11px] font-semibold text-ios-purple"><span id="ai-task-scan-status">Đang chuẩn bị OCR...</span><span id="ai-task-scan-percent">0%</span></div>
+                                <div class="h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden"><div id="ai-task-scan-progress-bar" class="h-full w-0 bg-ios-purple transition-all"></div></div>
+                            </div>
+                            <div id="ai-task-preview" class="hidden space-y-3 border-t border-ios-purple/15 pt-3">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <h4 class="font-bold text-xs">Bảng xem trước <span id="ai-task-preview-count" class="text-ios-purple"></span></h4>
+                                        <p class="text-[10px] text-slate-500">Có thể sửa vị trí, nội dung, trạng thái hoặc bỏ chọn/xóa dòng. Dòng chưa nhận diện rõ ca được bỏ chọn mặc định.</p>
+                                    </div>
+                                    <div class="flex gap-2">
+                                        <button type="button" onclick="setAllAITaskDraftsSelected(true)" class="px-2.5 py-1.5 rounded-lg bg-ios-purple/10 text-ios-purple text-[10px] font-bold">Chọn tất cả</button>
+                                        <button type="button" onclick="setAllAITaskDraftsSelected(false)" class="px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-700 text-[10px] font-bold">Bỏ chọn</button>
+                                    </div>
+                                </div>
+                                <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                                    <table class="w-full min-w-[760px] text-left text-[11px]">
+                                        <thead class="bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 uppercase">
+                                            <tr><th class="p-2 w-12">Lấy</th><th class="p-2 w-40">Vị trí</th><th class="p-2">Nội dung công việc</th><th class="p-2 w-40">Trạng thái</th><th class="p-2 w-32">Ca nhận diện</th><th class="p-2 w-12">Xóa</th></tr>
+                                        </thead>
+                                        <tbody id="ai-task-preview-tbody" class="divide-y divide-slate-200/50 dark:divide-slate-700/50"></tbody>
+                                    </table>
+                                </div>
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <button type="button" onclick="clearAITaskPreview()" class="px-3 py-2 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold">Hủy bản xem trước</button>
+                                    <button type="button" id="ai-task-save-button" onclick="confirmAITaskDrafts()" class="px-4 py-2.5 rounded-xl bg-ios-green hover:bg-ios-green/90 text-white text-xs font-bold shadow-md flex items-center gap-1.5">
+                                        <i data-lucide="check-check" class="w-4 h-4"></i> Xác nhận & Lưu vào ca này
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
 
                     <!-- Inline Excel-style Quick Task Entry -->
                     <div class="pt-6 border-t border-slate-200/50 dark:border-slate-800/50 space-y-3">
@@ -1805,6 +1866,7 @@
 
             const hoShift = document.getElementById('handover-from-shift');
             if (hoShift) hoShift.value = activeShift;
+            updateAITaskScanScope();
         }
 
         window.onload = function() {
@@ -2616,6 +2678,350 @@
             updateInlineQuickLocationType();
             saveState();
             showToast("Đã thêm nhanh công việc!");
+        }
+
+        let aiTaskDrafts = [];
+        let aiTaskScanContext = null;
+        let aiTaskScanBusy = false;
+
+        function getAITaskActiveContext() {
+            const active = appState.activeShiftSession || detectInitialShiftByClock();
+            return { shift: active.shift, date: active.date };
+        }
+
+        function sameAITaskContext(first, second) {
+            return !!first && !!second && first.shift === second.shift && first.date === second.date;
+        }
+
+        function updateAITaskScanScope() {
+            const scope = document.getElementById('ai-task-scan-scope');
+            if (!scope) return;
+            const context = getAITaskActiveContext();
+            const [year, month, day] = context.date.split('-');
+            scope.textContent = `${context.shift} • ${day}/${month}/${year}`;
+        }
+
+        function escapeAITaskHTML(value) {
+            return String(value ?? '').replace(/[&<>"']/g, char => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            })[char]);
+        }
+
+        function getAITaskNormalizedText(value) {
+            return normalizeInlineQuickLocation(value).replace(/[^a-z0-9]/g, '');
+        }
+
+        function getAITaskShiftsInText(text) {
+            const normalized = getAITaskNormalizedText(text);
+            const shifts = new Set();
+            if (normalized.includes('casang') || normalized.includes('shiftmorning') || normalized.includes('06001400')) shifts.add('Ca Sáng');
+            if (normalized.includes('cachieu') || normalized.includes('shiftafternoon') || normalized.includes('14002200')) shifts.add('Ca Chiều');
+            if (normalized.includes('cadem') || normalized.includes('canight') || normalized.includes('22000600')) shifts.add('Ca Đêm');
+            return shifts;
+        }
+
+        function getAITaskExplicitDates(text) {
+            const dates = [];
+            const source = String(text || '');
+            let match;
+            const isoPattern = /\b(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b/g;
+            while ((match = isoPattern.exec(source))) {
+                dates.push(`${match[1]}-${String(match[2]).padStart(2, '0')}-${String(match[3]).padStart(2, '0')}`);
+            }
+            const localPattern = /\b(\d{1,2})[/.](\d{1,2})[/.](20\d{2})\b/g;
+            while ((match = localPattern.exec(source))) {
+                dates.push(`${match[3]}-${String(match[2]).padStart(2, '0')}-${String(match[1]).padStart(2, '0')}`);
+            }
+            return [...new Set(dates)];
+        }
+
+        function isAITaskDateInContext(date, context) {
+            if (!date) return true;
+            if (date === context.date) return true;
+            if (context.shift === 'Ca Đêm') {
+                const nextDate = new Date(`${context.date}T12:00:00`);
+                nextDate.setDate(nextDate.getDate() + 1);
+                return date === getLocalTodayStr(nextDate);
+            }
+            return false;
+        }
+
+        function isAITaskMetadataLine(text) {
+            const normalized = getAITaskNormalizedText(text);
+            if (normalized.length < 5) return true;
+            return /^(?:stt|no|ngay|ca(?:sang|chieu|dem)?|danhsachcongviec|congviectrongca|tentrang|trang\d+|nguoithuchien|vitri|noidung|trangthai|ghichu|kyten|baocao|congviecmoi)$/.test(normalized)
+                || /^(?:||||[|_=]+)$/.test(String(text || '').trim());
+        }
+
+        function parseAITaskOCRLine(rawLine) {
+            let text = String(rawLine || '').replace(/\s+/g, ' ').trim();
+            text = text.replace(/^[•*▪●✓✔☐☑\-]+\s*/, '').replace(/^\d{1,2}[.)]\s+/, '').trim();
+            if (isAITaskMetadataLine(text)) return null;
+
+            let locationDetail = '';
+            let description = '';
+            const explicitRoom = text.match(/^((?:ph[oò]ng\s*\d+[a-z]?|p\s*\d+[a-z]?|r\s*\d+[a-z]?|room\s*\d*|\d{1,5}[a-z]?))\s*(?:[:|–—-]\s*|\s+)(.{4,})$/i);
+            if (explicitRoom) {
+                locationDetail = explicitRoom[1].trim();
+                description = explicitRoom[2].trim();
+            }
+
+            if (!description) {
+                const cells = text.split(/\t+|\s{2,}|\s*\|\s*/).map(cell => cell.trim()).filter(Boolean);
+                if (cells.length >= 2) {
+                    if (/^\d{1,2}[.)]?$/.test(cells[0]) && cells.length >= 3) cells.shift();
+                    if (cells.length >= 2 && cells[0].length <= 45) {
+                        locationDetail = cells.shift();
+                        description = cells.join(' — ');
+                    }
+                }
+            }
+
+            if (!description) {
+                const namedLocation = text.match(/^(.{2,35}?)\s*[:–—-]\s*(.{5,})$/);
+                if (namedLocation && !/(ki[eể]m tra|s[uử]a|thay|x[uử] l[yý])/i.test(namedLocation[1])) {
+                    locationDetail = namedLocation[1].trim();
+                    description = namedLocation[2].trim();
+                }
+            }
+
+            if (!description) description = text;
+            const normalized = getAITaskNormalizedText(description);
+            const hasTaskAction = ['kiemtra', 'sua', 'thay', 'xuly', 'vesinh', 'baotri', 'baoduong', 'lapdat', 'hong', 'rori', 'loi', 'khongchay', 'khonglanh', 'khonghoatdong', 'keu', 'nhapnhay', 'thong', 'suco', 'kiemtra', 'matdien', 'matnuoc', 'canthay', 'dieuchinh', 'kiemsoat', 'hoanthanh'].some(word => normalized.includes(word));
+            if (description.length < 6 || (!locationDetail && !hasTaskAction)) return null;
+
+            const status = /hoanthanh|dasua|daxuly|hoantat|done/.test(normalized) ? 'Hoàn thành'
+                : (/doiphong|sucodoiphong/.test(normalized) ? 'Sự cố đổi phòng' : 'Chưa hoàn thành');
+            return {
+                locationDetail: locationDetail || 'Chưa rõ vị trí',
+                description,
+                status
+            };
+        }
+
+        function setAITaskScanProgress(status, percent) {
+            const progress = Math.max(0, Math.min(100, Number(percent) || 0));
+            const statusEl = document.getElementById('ai-task-scan-status');
+            const percentEl = document.getElementById('ai-task-scan-percent');
+            const bar = document.getElementById('ai-task-scan-progress-bar');
+            if (statusEl) statusEl.textContent = status;
+            if (percentEl) percentEl.textContent = `${Math.round(progress)}%`;
+            if (bar) bar.style.width = `${progress}%`;
+        }
+
+        function handleAITaskImageSelection(event) {
+            const files = Array.from(event.target.files || []).filter(file => file.type.startsWith('image/'));
+            event.target.value = '';
+            if (!files.length) return;
+            scanAITaskImages(files);
+        }
+
+        async function scanAITaskImages(files) {
+            if (aiTaskScanBusy) {
+                showToast('Đang quét ảnh, vui lòng chờ hoàn tất.', 'error');
+                return;
+            }
+            if (!window.Tesseract) {
+                showToast('Không tải được bộ OCR. Kiểm tra kết nối Internet rồi thử lại.', 'error');
+                return;
+            }
+
+            aiTaskScanBusy = true;
+            aiTaskDrafts = [];
+            aiTaskScanContext = getAITaskActiveContext();
+            updateAITaskScanScope();
+            const progressPanel = document.getElementById('ai-task-scan-progress');
+            const preview = document.getElementById('ai-task-preview');
+            if (progressPanel) progressPanel.classList.remove('hidden');
+            if (preview) preview.classList.add('hidden');
+            setAITaskScanProgress(`Đang khởi tạo OCR • ${files.length} ảnh`, 0);
+
+            let worker = null;
+            let skippedShift = 0;
+            let skippedDate = 0;
+            try {
+                worker = await Tesseract.createWorker('vie+eng', 1, {
+                    logger: message => {
+                        if (message.status === 'recognizing text' && files.length) {
+                            const fileIndex = Number(window.aiTaskCurrentImageIndex || 0);
+                            setAITaskScanProgress(`Đang đọc ảnh ${fileIndex + 1}/${files.length}`, ((fileIndex + (message.progress || 0)) / files.length) * 100);
+                        }
+                    }
+                });
+
+                for (let index = 0; index < files.length; index++) {
+                    if (!sameAITaskContext(aiTaskScanContext, getAITaskActiveContext())) {
+                        throw new Error('Phiên trực đã thay đổi trong lúc quét. Hãy quét lại theo ca mới.');
+                    }
+                    window.aiTaskCurrentImageIndex = index;
+                    setAITaskScanProgress(`Đang đọc ảnh ${index + 1}/${files.length}: ${files[index].name}`, (index / files.length) * 100);
+                    const result = await worker.recognize(files[index]);
+                    const fullText = result?.data?.text || '';
+                    const lines = result?.data?.lines?.map(line => line.text).filter(Boolean) || fullText.split(/\r?\n/).filter(Boolean);
+                    const shiftsInImage = getAITaskShiftsInText(fullText);
+                    const imageShift = shiftsInImage.size === 1 ? [...shiftsInImage][0] : null;
+                    if (imageShift && imageShift !== aiTaskScanContext.shift) {
+                        skippedShift++;
+                        continue;
+                    }
+
+                    const imageDates = getAITaskExplicitDates(fullText);
+                    if (imageDates.length === 1 && !isAITaskDateInContext(imageDates[0], aiTaskScanContext)) {
+                        skippedDate++;
+                        continue;
+                    }
+
+                    for (const line of lines) {
+                        const lineShifts = getAITaskShiftsInText(line);
+                        const rowShift = lineShifts.size === 1 ? [...lineShifts][0] : null;
+                        if (rowShift && rowShift !== aiTaskScanContext.shift) continue;
+                        const lineDates = getAITaskExplicitDates(line);
+                        if (lineDates.some(date => !isAITaskDateInContext(date, aiTaskScanContext))) continue;
+
+                        const lineForParsing = String(line)
+                            .replace(/^\s*(?:\d{1,2}[/.\-]\d{1,2}[/.\-]20\d{2}|20\d{2}[/.\-]\d{1,2}[/.\-]\d{1,2})\s*[:|,–—-]*\s*/i, '')
+                            .replace(/^\s*ca\s*(?:sáng|chiều|đêm)\s*[:|,–—-]*\s*/i, '')
+                            .trim();
+                        const parsed = parseAITaskOCRLine(lineForParsing);
+                        if (!parsed) continue;
+                        const shiftEvidence = rowShift || imageShift;
+                        const duplicateKey = `${getAITaskNormalizedText(parsed.locationDetail)}|${getAITaskNormalizedText(parsed.description)}`;
+                        if (aiTaskDrafts.some(draft => draft.duplicateKey === duplicateKey)) continue;
+                        aiTaskDrafts.push({
+                            ...parsed,
+                            selected: shiftEvidence === aiTaskScanContext.shift,
+                            shiftEvidence: shiftEvidence || 'Chưa xác định ca',
+                            source: files[index].name,
+                            duplicateKey
+                        });
+                    }
+                }
+
+                setAITaskScanProgress(`Đã quét xong ${files.length} ảnh`, 100);
+                renderAITaskPreview();
+                if (skippedShift || skippedDate) {
+                    showToast(`Đã bỏ qua ${skippedShift} ảnh khác ca và ${skippedDate} ảnh khác ngày.`, 'error');
+                } else if (!aiTaskDrafts.length) {
+                    showToast('Không tìm thấy dòng công việc rõ ràng. Hãy thử ảnh sáng, thẳng và rõ hơn.', 'error');
+                } else {
+                    showToast(`Đã nhận diện ${aiTaskDrafts.length} dòng. Kiểm tra và xác nhận đúng ca trước khi lưu.`);
+                }
+            } catch (error) {
+                console.error('AI task image scan error:', error);
+                aiTaskDrafts = [];
+                if (!sameAITaskContext(aiTaskScanContext, getAITaskActiveContext())) aiTaskScanContext = null;
+                setAITaskScanProgress(error.message || 'Không thể đọc ảnh. Vui lòng thử lại.', 0);
+                showToast(error.message || 'Có lỗi khi quét ảnh công việc.', 'error');
+            } finally {
+                if (worker) await worker.terminate();
+                aiTaskScanBusy = false;
+                window.aiTaskCurrentImageIndex = 0;
+                const progressPanelNow = document.getElementById('ai-task-scan-progress');
+                if (progressPanelNow) progressPanelNow.classList.remove('hidden');
+            }
+        }
+
+        function renderAITaskPreview() {
+            const panel = document.getElementById('ai-task-preview');
+            const tbody = document.getElementById('ai-task-preview-tbody');
+            const count = document.getElementById('ai-task-preview-count');
+            if (!panel || !tbody) return;
+            panel.classList.remove('hidden');
+            const selectedCount = aiTaskDrafts.filter(draft => draft.selected).length;
+            if (count) count.textContent = `(${aiTaskDrafts.length} dòng • ${selectedCount} được chọn)`;
+            if (!aiTaskDrafts.length) {
+                tbody.innerHTML = '<tr><td colspan="6" class="p-4 text-center text-slate-400">Không nhận diện được dòng công việc. Bạn có thể tải ảnh rõ hơn để thử lại.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = aiTaskDrafts.map((draft, index) => `
+                <tr class="${draft.selected ? 'bg-ios-green/5' : 'bg-ios-orange/5'} align-top">
+                    <td class="p-2 text-center"><input type="checkbox" ${draft.selected ? 'checked' : ''} onchange="updateAITaskDraftSelection(${index}, this.checked)" aria-label="Lấy dòng này"></td>
+                    <td class="p-2"><input type="text" value="${escapeAITaskHTML(draft.locationDetail)}" oninput="updateAITaskDraftField(${index}, 'locationDetail', this.value)" class="w-full min-w-32 p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700" aria-label="Vị trí"></td>
+                    <td class="p-2"><textarea rows="2" oninput="updateAITaskDraftField(${index}, 'description', this.value)" class="w-full min-w-56 p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700" aria-label="Nội dung">${escapeAITaskHTML(draft.description)}</textarea></td>
+                    <td class="p-2"><select onchange="updateAITaskDraftField(${index}, 'status', this.value)" class="w-full p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700"><option value="Chưa hoàn thành" ${draft.status === 'Chưa hoàn thành' ? 'selected' : ''}>Chưa hoàn thành</option><option value="Hoàn thành" ${draft.status === 'Hoàn thành' ? 'selected' : ''}>Hoàn thành</option><option value="Sự cố đổi phòng" ${draft.status === 'Sự cố đổi phòng' ? 'selected' : ''}>Sự cố đổi phòng</option></select></td>
+                    <td class="p-2"><span class="inline-block px-2 py-1 rounded-lg ${draft.shiftEvidence === aiTaskScanContext?.shift ? 'bg-ios-green/10 text-ios-green' : 'bg-ios-orange/10 text-ios-orange'} font-bold">${escapeAITaskHTML(draft.shiftEvidence)}</span><div class="mt-1 text-[9px] text-slate-400">${escapeAITaskHTML(draft.source)}</div></td>
+                    <td class="p-2 text-center"><button type="button" onclick="removeAITaskDraft(${index})" class="text-ios-red font-bold" aria-label="Xóa dòng">×</button></td>
+                </tr>
+            `).join('');
+        }
+
+        function updateAITaskDraftSelection(index, selected) {
+            if (!aiTaskDrafts[index]) return;
+            aiTaskDrafts[index].selected = !!selected;
+            renderAITaskPreview();
+        }
+
+        function updateAITaskDraftField(index, field, value) {
+            if (!aiTaskDrafts[index] || !['locationDetail', 'description', 'status'].includes(field)) return;
+            aiTaskDrafts[index][field] = value;
+            if (field === 'locationDetail' || field === 'description') {
+                aiTaskDrafts[index].duplicateKey = `${getAITaskNormalizedText(aiTaskDrafts[index].locationDetail)}|${getAITaskNormalizedText(aiTaskDrafts[index].description)}`;
+            }
+        }
+
+        function setAllAITaskDraftsSelected(selected) {
+            aiTaskDrafts.forEach(draft => draft.selected = !!selected);
+            renderAITaskPreview();
+        }
+
+        function removeAITaskDraft(index) {
+            aiTaskDrafts.splice(index, 1);
+            renderAITaskPreview();
+        }
+
+        function clearAITaskPreview() {
+            aiTaskDrafts = [];
+            aiTaskScanContext = null;
+            const panel = document.getElementById('ai-task-preview');
+            if (panel) panel.classList.add('hidden');
+            setAITaskScanProgress('Bản xem trước đã được hủy', 0);
+        }
+
+        function confirmAITaskDrafts() {
+            if (!sameAITaskContext(aiTaskScanContext, getAITaskActiveContext())) {
+                showToast('Phiên trực đã thay đổi. Hãy quét lại để tránh lưu nhầm ca.', 'error');
+                clearAITaskPreview();
+                return;
+            }
+            const selected = aiTaskDrafts.filter(draft => draft.selected && draft.locationDetail.trim() && draft.description.trim());
+            if (!selected.length) {
+                showToast('Chưa có dòng hợp lệ nào được chọn để lưu.', 'error');
+                return;
+            }
+
+            const context = aiTaskScanContext;
+            const scheduled = appState.schedule.filter(item => item.shift === context.shift && item.date === context.date);
+            const assignee = scheduled.length ? scheduled[0].staffName : (appState.currentUser?.name || 'Nguyễn Văn A');
+            const existingKeys = new Set(appState.tasks
+                .filter(task => task.shift === context.shift && task.date === context.date)
+                .map(task => `${getAITaskNormalizedText(task.locationDetail)}|${getAITaskNormalizedText(task.description)}`));
+            const newTasks = selected.filter(draft => !existingKeys.has(`${getAITaskNormalizedText(draft.locationDetail)}|${getAITaskNormalizedText(draft.description)}`));
+            if (!newTasks.length) {
+                showToast('Các dòng đã chọn đều trùng với công việc đã có trong ca này.', 'error');
+                return;
+            }
+
+            const timestamp = Date.now();
+            appState.tasks.unshift(...newTasks.map((draft, index) => {
+                const detail = draft.locationDetail.trim();
+                const locationType = getInlineQuickLocationType(detail);
+                return {
+                    id: `TSK-${timestamp}-${index}`,
+                    date: context.date,
+                    shift: context.shift,
+                    locationType,
+                    locationDetail: formatInlineQuickLocationDetail(detail, locationType),
+                    description: draft.description.trim(),
+                    assignee,
+                    status: draft.status || 'Chưa hoàn thành',
+                    priority: /kh[aẩ]n c[aấ]p|nguy hi[eể]m/i.test(draft.description) ? 'Khẩn cấp' : 'Bình thường'
+                };
+            }));
+
+            clearAITaskPreview();
+            saveState();
+            showToast(`Đã lưu ${newTasks.length} công việc vào ${context.shift}.`);
         }
 
         function promptChangeTaskStatus(taskId, newStatus) {
