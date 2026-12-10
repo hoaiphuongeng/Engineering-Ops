@@ -2055,6 +2055,7 @@
         let forecastChartInstance = null;
         let activeMeterTab = 'electric';
         let unsavedMeterInputs = {};
+        let editingSavedMeterReadings = new Set();
         let selectedEquipCat = 'ALL';
         let expandedCabinetIds = new Set();
         let editingEquipmentId = null;
@@ -2246,6 +2247,7 @@
             appState.isDefaultSeed = false;
             appState.lastUpdated = Date.now();
             unsavedMeterInputs = {};
+            editingSavedMeterReadings.clear();
             await pushStateToFirebase(false, true);
             refreshAllViews();
             showToast("Đã nạp chuẩn danh mục, công tơ Master/Sub & sơ đồ Resort!", "emerald");
@@ -3355,14 +3357,16 @@
                     }
 
                     const isSaved = savedRec && unsavedMeterInputs[draftKey] === undefined;
+                    const isEditingSavedReading = editingSavedMeterReadings.has(draftKey);
+                    const canEditSavedToday = Boolean(savedRec && selectedDate === getPastDateStr(0) && canRecord);
                     const anom = nonCons ? { isAnomaly: false } : evaluateMeterAnomaly(m.id, consumption, selectedDate);
                     const roleBadge = nonCons
                         ? '<span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-purple-500/20 text-purple-500">KHÔNG TÍNH TT</span>'
                         : (m.isMaster
                             ? '<span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-500/20 text-amber-500">MASTER</span>'
                             : '<span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-500/15 text-blue-500">SUB</span>');
-                    const savedNote = (nonCons && savedRec && typeof savedRec.curr === 'number')
-                        ? `<div class="text-[10px] text-emerald-500 font-mono mt-0.5 text-right">Đã chốt: ${savedRec.curr.toLocaleString('vi-VN')}</div>`
+                    const savedNote = (savedRec && typeof savedRec.curr === 'number' && !isEditingSavedReading)
+                        ? `<div class="${nonCons ? '' : 'hidden lg:block'} text-[10px] text-emerald-500 font-mono mt-0.5 text-right">Đã chốt: ${savedRec.curr.toLocaleString('vi-VN')}</div>`
                         : '';
 
                     return `
@@ -3393,11 +3397,15 @@
                                        </div>`}
                             </td>
                             <td class="py-3.5 px-3 text-center" id="status-cell-${m.id}">
-                                ${anom.isAnomaly ? '<span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-rose-500 text-white">Vượt ngưỡng</span>' : (isSaved ? '<span class="text-emerald-500 font-bold text-xs">Đã lưu</span>' : '<span class="text-amber-500 font-bold text-xs">Chờ lưu</span>')}
+                                ${isEditingSavedReading ? '<span class="text-blue-500 font-bold text-xs">Đang sửa</span>' : (anom.isAnomaly ? '<span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-rose-500 text-white">Vượt ngưỡng</span>' : (isSaved ? '<span class="text-emerald-500 font-bold text-xs">Đã lưu</span>' : '<span class="text-amber-500 font-bold text-xs">Chờ lưu</span>'))}
                             </td>
                             <td class="py-3.5 px-4 text-right">
                                 <div class="inline-flex items-center gap-1.5">
-                                    <button onclick="saveSingleMeterReading('${m.id}')" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow ${!canRecord ? 'opacity-50' : ''}">Lưu</button>
+                                    <button onclick="saveSingleMeterReading('${m.id}')" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow ${!canRecord ? 'opacity-50' : ''}">${isEditingSavedReading ? 'Lưu sửa' : 'Lưu'}</button>
+                                    ${canEditSavedToday ? (isEditingSavedReading
+                                        ? `<button onclick="cancelMeterReadingEdit('${m.id}')" class="hidden lg:inline-flex px-3 py-2 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold">Hủy</button>`
+                                        : `<button onclick="beginMeterReadingEdit('${m.id}')" title="Sửa chỉ số đã nhập trong ngày" class="hidden lg:inline-flex px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-600 dark:text-amber-300 text-xs font-bold items-center gap-1"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>Sửa số</button>`)
+                                        : ''}
                                     <button onclick="moveMeterOrder('${m.id}', -1)" title="Đưa lên" class="p-2 rounded-xl hover:bg-indigo-500/15 text-slate-400 hover:text-indigo-500 ${!canManageMeters ? 'opacity-40' : ''}"><i data-lucide="chevron-up" class="w-4 h-4"></i></button>
                                     <button onclick="moveMeterOrder('${m.id}', 1)" title="Đưa xuống" class="p-2 rounded-xl hover:bg-indigo-500/15 text-slate-400 hover:text-indigo-500 ${!canManageMeters ? 'opacity-40' : ''}"><i data-lucide="chevron-down" class="w-4 h-4"></i></button>
                                     <button onclick="openEditMeterModal('${m.id}')" title="Chỉnh sửa cấu hình" class="p-2 rounded-xl hover:bg-blue-500/15 text-slate-400 hover:text-blue-500 ${!canManageMeters ? 'opacity-40' : ''}"><i data-lucide="pencil" class="w-4 h-4"></i></button>
@@ -3421,6 +3429,39 @@
             document.getElementById('tableLossWaterSummary').innerHTML = `Cấp nhánh: <strong>${subWaterSupplySum.toLocaleString('vi-VN')} m³</strong>`;
             renderMeterMatrixAll();
             lucide.createIcons();
+        };
+
+        window.beginMeterReadingEdit = function(meterId) {
+            if (!window.matchMedia('(min-width: 1024px)').matches) {
+                showToast('Chức năng sửa số đã nhập chỉ có trên máy tính.', 'amber');
+                return;
+            }
+            if (!checkPermission('allowRecordMeters', 'Sửa chỉ số công tơ đã nhập trong ngày')) return;
+            const selectedDate = document.getElementById('meterReadingDate').value;
+            if (selectedDate !== getPastDateStr(0)) {
+                showToast('Chỉ có thể sửa chỉ số đã nhập trong ngày hiện tại.', 'amber');
+                return;
+            }
+            const savedRec = appState.readings?.[selectedDate]?.[meterId];
+            if (!savedRec || typeof savedRec.curr !== 'number') {
+                showToast('Không tìm thấy chỉ số đã lưu để sửa.', 'red');
+                return;
+            }
+            const draftKey = `${selectedDate}__${meterId}`;
+            editingSavedMeterReadings.add(draftKey);
+            unsavedMeterInputs[draftKey] = String(savedRec.curr);
+            renderMeterTables();
+            const input = document.getElementById(`input-meter-${meterId}`);
+            input?.focus();
+            input?.select();
+        };
+
+        window.cancelMeterReadingEdit = function(meterId) {
+            const selectedDate = document.getElementById('meterReadingDate').value;
+            const draftKey = `${selectedDate}__${meterId}`;
+            editingSavedMeterReadings.delete(draftKey);
+            delete unsavedMeterInputs[draftKey];
+            renderMeterTables();
         };
 
         window.handleMeterInputChange = function(meterId, dateStr, prevVal, multiplier, rawVal) {
@@ -3935,6 +3976,12 @@
         window.saveSingleMeterReading = async function(meterId) {
             if (!checkPermission('allowRecordMeters', 'Lưu chỉ số công tơ')) return;
             const selectedDate = document.getElementById('meterReadingDate').value;
+            const draftKey = `${selectedDate}__${meterId}`;
+            const isEditingSavedReading = editingSavedMeterReadings.has(draftKey);
+            if (isEditingSavedReading && (!window.matchMedia('(min-width: 1024px)').matches || selectedDate !== getPastDateStr(0))) {
+                showToast('Chỉ có thể lưu chỉnh sửa số trong ngày hiện tại trên máy tính.', 'amber');
+                return;
+            }
             const inputEl = document.getElementById(`input-meter-${meterId}`);
             if (!inputEl) return;
 
@@ -3955,16 +4002,22 @@
                 updatedAt: Date.now()
             };
 
-            delete unsavedMeterInputs[`${selectedDate}__${meterId}`];
+            delete unsavedMeterInputs[draftKey];
+            editingSavedMeterReadings.delete(draftKey);
             renderMeterTables();
             updateDashboardCharts();
             await pushStateToFirebase();
-            showToast(`Đã lưu công tơ ${meter.code}`, "emerald");
+            showToast(isEditingSavedReading ? `Đã cập nhật chỉ số công tơ ${meter.code}` : `Đã lưu công tơ ${meter.code}`, "emerald");
         };
 
         window.saveAllMeterReadings = async function() {
             if (!checkPermission('allowRecordMeters', 'Lưu tất cả chỉ số công tơ')) return;
             const selectedDate = document.getElementById('meterReadingDate').value;
+            const hasSavedReadingEdits = [...editingSavedMeterReadings].some(key => key.startsWith(`${selectedDate}__`));
+            if (hasSavedReadingEdits && (!window.matchMedia('(min-width: 1024px)').matches || selectedDate !== getPastDateStr(0))) {
+                showToast('Chỉ có thể lưu chỉnh sửa số trong ngày hiện tại trên máy tính.', 'amber');
+                return;
+            }
             if (!appState.readings[selectedDate]) appState.readings[selectedDate] = {};
 
             let count = 0;
@@ -3983,7 +4036,9 @@
                         ...(nonCons ? { noConsumption: true } : {}),
                         updatedAt: Date.now()
                     };
-                    delete unsavedMeterInputs[`${selectedDate}__${m.id}`];
+                    const draftKey = `${selectedDate}__${m.id}`;
+                    delete unsavedMeterInputs[draftKey];
+                    editingSavedMeterReadings.delete(draftKey);
                     count++;
                 }
             });
@@ -5709,7 +5764,7 @@
             const pass = document.getElementById('wipePass').value;
             const hash = await hashPassword(pass, currentUser.username);
             if (hash !== currentUser.passwordHash) { showToast("Mật khẩu không chính xác!", "red"); return; }
-            appState.readings = {}; appState.occupancyByDate = {}; appState.historicalMonthlyBenchmarks = []; unsavedMeterInputs = {};
+            appState.readings = {}; appState.occupancyByDate = {}; appState.historicalMonthlyBenchmarks = []; unsavedMeterInputs = {}; editingSavedMeterReadings.clear();
             closeModal(); refreshAllViews(); await pushStateToFirebase(false); showToast("Đã làm trắng dữ liệu báo cáo!", "emerald");
         };
 
