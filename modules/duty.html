@@ -753,7 +753,12 @@
                                 </div>
                                 <div>
                                     <label class="block font-bold text-slate-500 uppercase mb-1 text-[10px]">Số Phòng / Vị Trí</label>
-                                    <input type="text" id="quick-inline-loc-detail" placeholder="VD: 302 hoặc Sảnh" class="w-full p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700">
+                                    <input type="text" id="quick-inline-loc-detail" oninput="updateInlineQuickLocationType()" placeholder="VD: 302, Phòng 302 hoặc Sảnh" class="w-full p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700">
+                                    <div class="mt-1 flex flex-wrap items-center gap-1 text-[10px]">
+                                        <span class="text-slate-500">Tự phân loại:</span>
+                                        <span id="quick-inline-location-type" class="px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300 font-bold">Chưa xác định</span>
+                                        <span class="text-slate-400">Phòng xxx / xxx / P xxx / R xxx / Room → Phòng Khách • Mẫu khác → Khu Công Cộng</span>
+                                    </div>
                                 </div>
                                 <div class="lg:col-span-2">
                                     <label class="block font-bold text-slate-500 uppercase mb-1 text-[10px]">Nội Dung Công Việc</label>
@@ -2541,12 +2546,50 @@
             showToast(editId ? 'Đã cập nhật thông tin công việc!' : 'Đã lưu công việc mới!');
         }
 
+        function normalizeInlineQuickLocation(detail) {
+            return String(detail || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/đ/g, 'd')
+                .replace(/Đ/g, 'D')
+                .toLowerCase()
+                .replace(/\s+/g, '');
+        }
+
+        function getInlineQuickLocationType(detail) {
+            const normalized = normalizeInlineQuickLocation(detail);
+            const isGuestRoom = /^(?:phong\d+|\d+|p\d+|r\d+|room\d*)$/.test(normalized);
+            return isGuestRoom ? 'Phòng Khách' : 'Khu Công Cộng';
+        }
+
+        function formatInlineQuickLocationDetail(detail, locationType) {
+            return locationType === 'Phòng Khách' && /^\d+$/.test(normalizeInlineQuickLocation(detail))
+                ? `Phòng ${detail}`
+                : detail;
+        }
+
+        function updateInlineQuickLocationType() {
+            const detail = document.getElementById('quick-inline-loc-detail').value.trim();
+            const badge = document.getElementById('quick-inline-location-type');
+            if (!detail) {
+                badge.textContent = 'Chưa xác định';
+                badge.className = 'px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300 font-bold';
+                return;
+            }
+
+            const locationType = getInlineQuickLocationType(detail);
+            badge.textContent = locationType;
+            badge.className = locationType === 'Phòng Khách'
+                ? 'px-1.5 py-0.5 rounded-full bg-ios-blue/10 text-ios-blue font-bold'
+                : 'px-1.5 py-0.5 rounded-full bg-ios-orange/10 text-ios-orange font-bold';
+        }
+
         function submitInlineQuickTask() {
             const shift = document.getElementById('quick-inline-shift').value;
             const detail = document.getElementById('quick-inline-loc-detail').value.trim();
             const desc = document.getElementById('quick-inline-desc').value.trim();
             const status = document.getElementById('quick-inline-status').value;
-            const locationType = /\d/.test(desc) ? 'Phòng Khách' : 'Khu Công Cộng';
+            const locationType = getInlineQuickLocationType(detail);
 
             if (!detail || !desc) {
                 showToast("Vui lòng nhập Vị trí và Nội dung công việc!", "error");
@@ -2561,7 +2604,7 @@
                 date,
                 shift,
                 locationType,
-                locationDetail: locationType === 'Phòng Khách' && !detail.toLowerCase().includes('phòng') ? `Phòng ${detail}` : detail,
+                locationDetail: formatInlineQuickLocationDetail(detail, locationType),
                 description: desc,
                 assignee,
                 status,
@@ -2570,6 +2613,7 @@
 
             document.getElementById('quick-inline-loc-detail').value = '';
             document.getElementById('quick-inline-desc').value = '';
+            updateInlineQuickLocationType();
             saveState();
             showToast("Đã thêm nhanh công việc!");
         }
