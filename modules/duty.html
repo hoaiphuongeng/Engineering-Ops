@@ -791,7 +791,7 @@
                             <h2 class="font-bold text-xl flex items-center gap-2">
                                 <i data-lucide="file-text" class="w-5 h-5 text-ios-orange"></i> Biên Bản & Checklist Bàn Giao Ca
                             </h2>
-                            <p class="text-xs text-slate-500 mt-1">Nhân viên chỉ được phép bàn giao khi đã qua khung giờ kết thúc của ca hiện tại.</p>
+                            <p class="text-xs text-slate-500 mt-1">Nhân viên chỉ được phép bàn giao sau khi hết giờ làm việc của ca hiện tại. Nếu chưa bàn giao thủ công, hệ thống tự động chuyển ca lúc: <strong>Ca Sáng 15:30</strong>, <strong>Ca Chiều 23:30</strong>, <strong>Ca Đêm 07:30</strong>.</p>
                         </div>
                         <div class="flex items-center space-x-2">
                             <button onclick="openCustomHandoverModal()" class="px-3.5 py-2 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 rounded-xl text-xs font-bold flex items-center gap-1.5">
@@ -1563,20 +1563,105 @@
             }
         }
 
-        // Kiểm tra xem hiện tại đã qua khung giờ làm việc của ca hiện tại chưa
+        const AUTO_HANDOVER_DELAY_MS = 90 * 60 * 1000; // 1 giờ 30 phút sau khi kết thúc ca (Ca Sáng: 15:30, Ca Chiều: 23:30, Ca Đêm: 07:30)
+
+        // Kiểm tra xem hiện tại đã qua khung giờ làm việc của ca hiện tại chưa & thời điểm tự động bàn giao (Ca Sáng 15:30, Ca Chiều 23:30, Ca Đêm 07:30)
         function checkCanHandoverNow() {
             const activeShift = appState.activeShiftSession?.shift || 'Ca Sáng';
             const activeDate = appState.activeShiftSession?.date || todayDefault;
             const endDT = getShiftEndDateTime(activeShift, activeDate);
+            const autoHandoverDT = new Date(endDT.getTime() + AUTO_HANDOVER_DELAY_MS);
             const now = new Date();
             const diffMs = endDT.getTime() - now.getTime();
+            const autoDiffMs = autoHandoverDT.getTime() - now.getTime();
             return {
                 allowed: now >= endDT,
+                autoDue: now >= autoHandoverDT,
                 endDT,
+                autoHandoverDT,
                 diffMs,
+                autoDiffMs,
                 activeShift,
                 activeDate
             };
+        }
+
+        // Lấy danh sách nhân sự mặc định cho giao ca / nhận ca khi tự động bàn giao
+        function getDefaultHandoverStaffPair(currentShift, currentDate, nextShift, nextDate) {
+            const curStaff = [...new Set(appState.schedule.filter(s => s.date === currentDate && s.shift === currentShift).map(s => s.staffName))];
+            const nxtStaff = [...new Set(appState.schedule.filter(s => s.date === nextDate && s.shift === nextShift).map(s => s.staffName))];
+            const fallbackName = appState.currentUser?.name || (appState.users[0]?.name || 'Nhân viên trực ca');
+            const fromStaff = curStaff.length > 0 ? curStaff.join(', ') : fallbackName;
+            const receiver = nxtStaff.length > 0 ? nxtStaff.join(', ') : (appState.users.find(u => u.name !== fromStaff)?.name || fallbackName);
+            return { fromStaff, receiver };
+        }
+
+        // Tự động bàn giao ca khi đến mốc thời gian quy định (Ca Sáng 15:30, Ca Chiều 23:30, Ca Đêm 07:30) mà chưa thực hiện bàn giao
+        let isProcessingAutoHandover = false;
+        function checkAndPerformAutoHandover() {
+            if (isProcessingAutoHandover) return;
+            const status = checkCanHandoverNow();
+            if (!status.autoDue) return;
+
+            isProcessingAutoHandover = true;
+            try {
+                let loopGuard = 0;
+                let autoCount = 0;
+                let lastTargetShift = null;
+
+                // Xử lý tuần tự nếu bị quá hạn nhiều ca liên tiếp (ví dụ mở lại app sau nhiều giờ)
+                while (loopGuard < 12) {
+                    const curStatus = checkCanHandoverNow();
+                    if (!curStatus.autoDue) break;
+
+                    const currentShift = curStatus.activeShift;
+                    const currentDate = curStatus.activeDate;
+                    const nextSession = getNextShiftSession(currentShift, currentDate);
+                    const autoTimeStr = curStatus.autoHandoverDT.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false });
+                    const autoDateStr = getLocalTodayStr(curStatus.autoHandoverDT);
+
+                    // Chống ghi trùng bản ghi tự động bàn giao cho cùng 1 ca & ngày
+                    const alreadyLogged = (appState.handoverLogs || []).some(
+                        log => log.date === currentDate && log.shift === currentShift && log.isAutoHandover
+                    );
+
+                    if (!alreadyLogged) {
+                        const { fromStaff, receiver } = getDefaultHandoverStaffPair(currentShift, currentDate, nextSession.shift, nextSession.date);
+                        const checklistDetails = (appState.handoverTemplates || []).map(
+                            tmp => `[TỰ ĐỘNG XÁC NHẬN] ${tmp.title}`
+                        );
+
+                        appState.handoverLogs.push({
+                            id: "HO-AUTO-" + Date.now() + "-" + loopGuard,
+                            date: currentDate,
+                            time: `${autoTimeStr} (Tự động)`,
+                            shift: currentShift,
+                            fromStaff,
+                            receiver,
+                            isAutoHandover: true,
+                            notes: `[Hệ thống tự động bàn giao ca lúc ${autoTimeStr} ngày ${autoDateStr} (sau 1 giờ 30 phút kể từ lúc kết thúc ${currentShift}) do chưa thực hiện bàn giao thủ công.]`,
+                            checklistDetails
+                        });
+                    }
+
+                    appState.activeShiftSession = {
+                        shift: nextSession.shift,
+                        date: nextSession.date
+                    };
+                    lastTargetShift = nextSession;
+                    autoCount++;
+                    loopGuard++;
+                }
+
+                if (autoCount > 0 && lastTargetShift) {
+                    pruneOldHandoverLogs();
+                    syncFiltersToActiveShiftSession();
+                    saveState();
+                    showToast(`Hệ thống đã tự động bàn giao ca quá hạn và chuyển sang ${lastTargetShift.shift} (${lastTargetShift.date})!`);
+                }
+            } finally {
+                isProcessingAutoHandover = false;
+            }
         }
 
         function formatRemainingTime(ms) {
@@ -1639,13 +1724,19 @@
             }
 
             const endClockStr = status.endDT.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false });
+            const autoClockStr = status.autoHandoverDT.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false });
 
             if (sidebarStatusEl) {
                 if (status.allowed) {
                     sidebarStatusEl.innerHTML = `
-                        <div class="px-2.5 py-2 rounded-xl bg-emerald-400/25 border border-emerald-300/60 text-emerald-100 text-[11px] font-bold flex items-center gap-1.5 shadow-sm">
-                            <span class="w-2 h-2 rounded-full bg-emerald-300 animate-ping"></span>
-                            Đã hết giờ ${activeShift} - Được phép bàn giao ca!
+                        <div class="px-2.5 py-2 rounded-xl bg-emerald-400/25 border border-emerald-300/60 text-emerald-100 text-[11px] font-bold space-y-1 shadow-sm">
+                            <div class="flex items-center gap-1.5">
+                                <span class="w-2 h-2 rounded-full bg-emerald-300 animate-ping shrink-0"></span>
+                                <span>Đã hết giờ ${activeShift} - Hãy bàn giao ca!</span>
+                            </div>
+                            <div class="text-[10px] text-amber-200 font-semibold pl-3.5">
+                                Tự động bàn giao lúc ${autoClockStr} (còn ${formatRemainingTime(status.autoDiffMs)})
+                            </div>
                         </div>
                     `;
                 } else {
@@ -1670,10 +1761,13 @@
                             <i data-lucide="unlock" class="w-5 h-5 shrink-0"></i>
                             <div>
                                 <div class="font-bold text-sm">Đã qua giờ kết thúc ${activeShift} (${endClockStr}) — Cho phép Bàn giao ca!</div>
-                                <p class="text-[11px] opacity-90">Sau khi nhấn "Lưu Bàn Giao Ca", hệ thống sẽ chuyển phiên trực hiện tại sang <strong>${nextInfo.shift} (${nextInfo.date})</strong>.</p>
+                                <p class="text-[11px] opacity-90">Nếu không thực hiện bàn giao thủ công, hệ thống sẽ <strong>tự động bàn giao ca lúc ${autoClockStr}</strong> (sau 1 giờ 30 phút kể từ lúc hết ca) sang <strong>${nextInfo.shift} (${nextInfo.date})</strong>.</p>
                             </div>
                         </div>
-                        <span class="px-3 py-1 rounded-full bg-ios-green text-white font-bold text-[11px]">Sẵn sàng bàn giao</span>
+                        <div class="flex flex-col items-end gap-1">
+                            <span class="px-3 py-1 rounded-full bg-ios-green text-white font-bold text-[11px]">Sẵn sàng bàn giao</span>
+                            <span class="px-2.5 py-0.5 rounded-lg bg-ios-orange/15 text-ios-orange font-mono font-bold text-[11px]">Tự động sau: ${formatRemainingTime(status.autoDiffMs)}</span>
+                        </div>
                     `;
                 } else {
                     bannerEl.className = "p-4 rounded-2xl border bg-ios-red/10 border-ios-red/30 text-ios-red text-xs flex flex-wrap items-center justify-between gap-3";
@@ -1682,7 +1776,7 @@
                             <i data-lucide="clock" class="w-5 h-5 shrink-0"></i>
                             <div>
                                 <div class="font-bold text-sm">Chưa đến giờ bàn giao ca! (${activeShift} kết thúc lúc ${endClockStr})</div>
-                                <p class="text-[11px] opacity-90">Nhân viên không được phép bàn giao sớm hơn giờ kết thúc ca. Vui lòng chờ hết khung giờ làm việc của ca hiện tại.</p>
+                                <p class="text-[11px] opacity-90">Nhân viên chỉ được bàn giao sau ${endClockStr}. Đến mốc <strong>${autoClockStr}</strong> nếu vẫn chưa bàn giao, hệ thống sẽ tự động chuyển ca.</p>
                             </div>
                         </div>
                         <div class="px-3 py-1.5 rounded-xl bg-ios-red text-white font-mono font-bold text-xs shadow-sm">
@@ -1751,6 +1845,7 @@
             appState.currentUser = currentActiveUser;
             renderLoginQuickUsers();
             renderAll();
+            checkAndPerformAutoHandover();
         };
 
         window.pushStateToCloud = async function() {
@@ -1827,8 +1922,12 @@
             updateUserProfileUI();
             renderAll();
 
-            // Bộ đếm thời gian thực mỗi giây để kiểm tra khóa/mở khóa bàn giao ca
+            // Kiểm tra ngay nếu phiên trực trước đó đã quá mốc tự động bàn giao ca (15:30 / 23:30 / 07:30)
+            checkAndPerformAutoHandover();
+
+            // Bộ đếm thời gian thực mỗi giây để kiểm tra khóa/mở khóa & tự động bàn giao ca (15:30 / 23:30 / 07:30)
             setInterval(() => {
+                checkAndPerformAutoHandover();
                 updateCurrentShiftCardAndHandoverLock();
             }, 1000);
 
@@ -3057,6 +3156,7 @@
                         </td>
                         <td class="p-3 whitespace-nowrap">
                             <span class="px-2.5 py-0.5 rounded-full bg-ios-orange/10 text-ios-orange font-bold text-[11px]">${log.shift}</span>
+                            ${log.isAutoHandover ? `<div class="mt-1"><span class="px-2 py-0.5 rounded-full bg-ios-indigo/15 text-ios-indigo font-bold text-[10px]">Tự động (1h30p)</span></div>` : ''}
                         </td>
                         <td class="p-3">
                             <div class="font-bold text-slate-800 dark:text-slate-100">${log.fromStaff}</div>
